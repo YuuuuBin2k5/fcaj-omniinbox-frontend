@@ -13,7 +13,7 @@ globalThis.localStorage = {
 };
 
 const { handle, resetMock, subscribe } = await import("../src/services/mockBackend.js");
-const { convPath } = await import("../src/services/apiClient.js");
+const { convPath, normalizeBaseUrl } = await import("../src/services/apiClient.js");
 const { getAgentName } = await import("../src/services/auth.js");
 
 const telegramFixture = JSON.parse(
@@ -23,8 +23,16 @@ const simulatorFixture = JSON.parse(
   fs.readFileSync(path.resolve("src/fixtures/simulatorPayload.json"), "utf8")
 );
 
-test("convPath luôn encodeURIComponent conversationId có dấu #", () => {
+test("convPath luôn encodeURIComponent conversationId có dấu # và normalizeBaseUrl cắt dấu / cuối", () => {
   assert.equal(convPath("CONV#telegram#678901234"), "/conversations/CONV%23telegram%23678901234");
+  assert.equal(
+    normalizeBaseUrl(" https://rest.example.invalid/prod/// "),
+    "https://rest.example.invalid/prod"
+  );
+  assert.equal(
+    normalizeBaseUrl("wss://ws.example.invalid/prod/ "),
+    "wss://ws.example.invalid/prod"
+  );
 });
 
 test("getAgentName không fallback mock key khi USE_MOCK=false (môi trường Node/Cloud)", () => {

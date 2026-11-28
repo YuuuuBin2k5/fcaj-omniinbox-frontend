@@ -3,8 +3,9 @@ import { ApiError } from "./errors.js";
 import * as mock from "./mockBackend.js";
 
 const ENV = (typeof import.meta !== "undefined" && import.meta.env) || {};
-const REST = (ENV.VITE_REST_API_URL || "").replace(/\/$/, "");
-const WS_URL = ENV.VITE_WS_URL || "";
+export const normalizeBaseUrl = (url = "") => String(url || "").trim().replace(/\/+$/, "");
+const REST = normalizeBaseUrl(ENV.VITE_REST_API_URL);
+const WS_URL = normalizeBaseUrl(ENV.VITE_WS_URL);
 const AUTH_SCHEME = (ENV.VITE_AUTH_HEADER_PREFIX || "").trim();
 const SIMULATOR_WEBHOOK_AUTH = ENV.VITE_SIMULATOR_WEBHOOK_AUTH === "true";
 const PING_MS = 5 * 60 * 1000;

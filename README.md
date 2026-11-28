@@ -36,6 +36,7 @@ Sao chép `.env.example` thành `.env.local` (khi dev cloud) hoặc `.env.produc
 | `VITE_COGNITO_USER_POOL_ID` | Cognito User Pool ID (`ap-southeast-1_...`) | Vi |
 | `VITE_COGNITO_CLIENT_ID` | Cognito App Client ID (`Public client`) | Vi |
 | `VITE_AUTH_HEADER_PREFIX` | Để trống (gửi ID token thẳng) hoặc `Bearer` | Vi / Hoài Nam |
+| `VITE_SIMULATOR_WEBHOOK_AUTH` | `"false"` mặc định; đặt `"true"` khi gọi `/simulator/webhook/{channel}` có Cognito | Hoài Nam / Nhật Anh |
 | `VITE_ENABLE_AI` | `"false"` mặc định; chỉ bật `"true"` nếu Go AI ở Ngày 9 | Duy |
 | `VITE_ENABLE_FAULT_UI` | `"false"` mặc định; chỉ bật tạm khi test DLQ | Trung Nam |
 | `VITE_AGENT_LIST` | Danh sách `agentId` khớp claim JWT (UUID-safe `resolveAgentId`) | Vi / Cả nhóm |
