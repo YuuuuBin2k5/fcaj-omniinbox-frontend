@@ -36,13 +36,38 @@ export function validateProductionEnv(env) {
     }
   }
 
-  if (env.VITE_REST_API_URL && !/^https:\/\/.+/i.test(env.VITE_REST_API_URL.trim())) {
-    errors.push("VITE_REST_API_URL phải bắt đầu bằng https://");
+  const restUrl = (env.VITE_REST_API_URL || "").trim();
+  if (restUrl) {
+    try {
+      const api = new URL(restUrl);
+      if (
+        api.protocol !== "https:" ||
+        !api.hostname.endsWith(".cloudfront.net") ||
+        api.pathname.replace(/\/+$/, "") !== "/prod"
+      ) {
+        errors.push(
+          "VITE_REST_API_URL phải là HTTPS CloudFront /prod (https://<distribution>.cloudfront.net/prod), không trỏ thẳng REST origin execute-api"
+        );
+      }
+    } catch {
+      errors.push("VITE_REST_API_URL không hợp lệ");
+    }
   }
   if (env.VITE_WS_URL && !/^wss:\/\/.+/i.test(env.VITE_WS_URL.trim())) {
     errors.push("VITE_WS_URL phải bắt đầu bằng wss://");
   }
 
+  for (const [k, v] of Object.entries(env)) {
+    if (/^VITE_.*(ORIGIN_VERIFY|ORIGIN_SECRET|WEBHOOK_SECRET|BOT_TOKEN)/i.test(k) && String(v || "").trim()) {
+      errors.push(`Không được đưa secret/token vào biến VITE_*: ${k}`);
+    }
+  }
+
+  if (env.VITE_SIMULATOR_WEBHOOK_AUTH === "true") {
+    warnings.push(
+      "⚠️  VITE_SIMULATOR_WEBHOOK_AUTH=true: baseline v3 dùng public webhook /webhook/{channel} qua CloudFront; chỉ bật khi API Gateway có route /simulator/webhook/{channel} riêng."
+    );
+  }
   if (env.VITE_ENABLE_FAULT_UI === "true") {
     warnings.push("⚠️  VITE_ENABLE_FAULT_UI=true: nút test DLQ sẽ hiện trên bản build này.");
   }

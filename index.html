@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="vi" class="dark">
+<html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta
       name="description"
       content="OmniInbox — Hộp thư CSKH hợp nhất đa kênh trên AWS Serverless (Telegram thật hai chiều, Shopee/Zalo/WebChat mô phỏng)."
@@ -11,7 +11,7 @@
       (function () {
         try {
           var t = localStorage.getItem("omni_ui_theme");
-          document.documentElement.classList.toggle("dark", t !== "light");
+          document.documentElement.classList.toggle("dark", t === "dark");
         } catch (e) {}
       })();
     </script>
@@ -23,12 +23,12 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <title>OmniInbox – Unified Customer Support Platform</title>
+    <title>OmniInbox – Hộp thư CSKH đa kênh</title>
   </head>
-  <body class="bg-[#F6F7F9] text-zinc-900 antialiased dark:bg-[#09090B] dark:text-zinc-100">
+  <body class="bg-[var(--bg-canvas)] text-[var(--text-primary)] antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

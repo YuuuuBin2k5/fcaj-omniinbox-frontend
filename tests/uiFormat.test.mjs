@@ -8,7 +8,10 @@ import {
   formatAgentShort,
   formatRelativeTime,
   formatWaitBadge,
+  getWaitDurationMinutes,
   isAwaitingReply,
+  resolveWaitingSince,
+  sortConversationsByMode,
   splitHighlight,
   tokenizeJson,
 } from "../src/services/uiFormat.js";
@@ -119,4 +122,60 @@ test("isAwaitingReply và formatWaitBadge nhận diện đúng ca khách đang c
   assert.deepEqual(formatWaitBadge(wait20m, now), { label: "Chờ 20p", urgent: true });
   assert.equal(isAwaitingReply(outboundReplied), false);
   assert.equal(isAwaitingReply(resolved), false);
+});
+
+test("resolveWaitingSince giữ nguyên mốc câu hỏi đầu khi khách nhắn nhắc hoặc shop gửi FAILED/UNKNOWN", () => {
+  const t0 = Date.parse("2026-12-08T09:00:00.000Z");
+  const now = Date.parse("2026-12-08T09:16:00.000Z");
+  const conv = {
+    conversationId: "CONV#telegram#101",
+    status: "IN_PROGRESS",
+    lastMessageDirection: "INBOUND",
+    lastMessageAt: "2026-12-08T09:14:00.000Z",
+    lastInboundAt: "2026-12-08T09:14:00.000Z",
+  };
+  const msgs = [
+    { direction: "INBOUND", createdAt: "2026-12-08T08:40:00.000Z", status: "RECEIVED" },
+    { direction: "OUTBOUND", createdAt: "2026-12-08T08:42:00.000Z", status: "SENT" },
+    { direction: "INBOUND", createdAt: "2026-12-08T09:00:00.000Z", status: "RECEIVED" },
+    { direction: "OUTBOUND", createdAt: "2026-12-08T09:05:00.000Z", status: "FAILED" },
+    { direction: "OUTBOUND", createdAt: "2026-12-08T09:08:00.000Z", status: "UNKNOWN" },
+    { direction: "INBOUND", createdAt: "2026-12-08T09:14:00.000Z", status: "RECEIVED" },
+  ];
+
+  assert.equal(resolveWaitingSince(conv, msgs), t0);
+  assert.equal(getWaitDurationMinutes(conv, now, msgs), 16);
+  assert.deepEqual(formatWaitBadge(conv, now, msgs), { label: "Chờ 16p", urgent: true });
+
+  // Khi có tin OUTBOUND SENT nằm sau cùng (kể cả sau retry), lượt chờ phải kết thúc (trả null)
+  const repliedMsgs = [...msgs, { direction: "OUTBOUND", createdAt: "2026-12-08T09:15:00.000Z", status: "SENT" }];
+  assert.equal(resolveWaitingSince(conv, repliedMsgs), null);
+  assert.equal(formatWaitBadge(conv, now, repliedMsgs), null);
+});
+
+test("sortConversationsByMode('wait') đưa ca khách chờ lâu nhất lên đầu danh sách", () => {
+  const cShortWait = {
+    conversationId: "C1",
+    status: "OPEN",
+    lastMessageDirection: "INBOUND",
+    lastMessageAt: "2026-12-08T09:14:00.000Z",
+  };
+  const cLongWait = {
+    conversationId: "C2",
+    status: "IN_PROGRESS",
+    lastMessageDirection: "INBOUND",
+    lastMessageAt: "2026-12-08T09:01:00.000Z",
+  };
+  const cReplied = {
+    conversationId: "C3",
+    status: "IN_PROGRESS",
+    lastMessageDirection: "OUTBOUND",
+    lastMessageAt: "2026-12-08T09:15:00.000Z",
+  };
+
+  const sortedWait = sortConversationsByMode([cShortWait, cReplied, cLongWait], "wait");
+  assert.deepEqual(
+    sortedWait.map((c) => c.conversationId),
+    ["C2", "C1", "C3"]
+  );
 });

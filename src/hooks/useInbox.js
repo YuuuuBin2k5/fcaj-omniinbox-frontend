@@ -47,9 +47,10 @@ export function useInbox() {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     const entry = { id: Date.now(), ...nextToast };
     setToast(entry);
+    const duration = entry.undoLabel ? 6500 : 3400;
     toastTimerRef.current = setTimeout(() => {
       setToast((cur) => (cur?.id === entry.id ? null : cur));
-    }, 3400);
+    }, duration);
   }, []);
 
   useEffect(() => () => toastTimerRef.current && clearTimeout(toastTimerRef.current), []);
@@ -185,7 +186,11 @@ export function useInbox() {
       const prevStatus = conv.status;
       setStatusUpdatingByConv((p) => ({ ...p, [cid]: true }));
       try {
-        const r = await api.patchConversation(cid, { status });
+        const payload =
+          status === "RESOLVED" && conv.lastMessageAt
+            ? { status, expectedLastMessageAt: conv.lastMessageAt }
+            : { status };
+        const r = await api.patchConversation(cid, payload);
         dispatch({ type: "conversation", conversation: r.conversation });
         if (status === "RESOLVED" && prevStatus !== "RESOLVED") {
           showToast({
@@ -198,12 +203,30 @@ export function useInbox() {
           showToast({ tone: "info", text: `Đã mở lại hội thoại ${conv.customerName}` });
         }
       } catch (e) {
-        setNotice(e.message);
+        if (e instanceof ApiError && e.status === 409) {
+          if (e.body?.conversation) {
+            dispatch({ type: "conversation", conversation: e.body.conversation });
+            try {
+              const m = await api.listMessages(cid, { limit: 50 });
+              dispatch({ type: "messages", id: cid, list: m.messages || [] });
+              setMsgToken((p) => ({ ...p, [cid]: m.nextToken ?? null }));
+            } catch {
+              // Bỏ qua lỗi đồng bộ tin nhắn phụ khi vừa gặp xung đột 409
+            }
+          } else {
+            refresh().catch(() => {});
+          }
+          setNotice(
+            "Không thể hoàn tất (409): Khách vừa nhắn tin mới. Hội thoại đã được cập nhật, vui lòng kiểm tra trước khi đóng."
+          );
+        } else {
+          setNotice(e.message);
+        }
       } finally {
         setStatusUpdatingByConv((p) => ({ ...p, [cid]: false }));
       }
     },
-    [showToast]
+    [refresh, showToast]
   );
 
   const assign = useCallback(

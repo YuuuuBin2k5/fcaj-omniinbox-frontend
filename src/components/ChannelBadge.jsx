@@ -65,15 +65,15 @@ export function ChannelIcon({ channel, className = "h-3.5 w-3.5" }) {
     <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
       <path
         d="M5.5 6.5h13a2.5 2.5 0 0 1 2.5 2.5v6a2.5 2.5 0 0 1-2.5 2.5H11l-4 3v-3H5.5A2.5 2.5 0 0 1 3 15V9a2.5 2.5 0 0 1 2.5-2.5Z"
-        fill="#8B5CF6"
+        fill="#0F766E"
         fillOpacity="0.16"
-        stroke="#8B5CF6"
+        stroke="#0F766E"
         strokeWidth="1.8"
         strokeLinejoin="round"
       />
-      <circle cx="9" cy="12" r="1" fill="#8B5CF6" />
-      <circle cx="12" cy="12" r="1" fill="#8B5CF6" />
-      <circle cx="15" cy="12" r="1" fill="#8B5CF6" />
+      <circle cx="9" cy="12" r="1" fill="#0F766E" />
+      <circle cx="12" cy="12" r="1" fill="#0F766E" />
+      <circle cx="15" cy="12" r="1" fill="#0F766E" />
     </svg>
   );
 }
@@ -81,23 +81,31 @@ export function ChannelIcon({ channel, className = "h-3.5 w-3.5" }) {
 const CHANNEL_META = {
   telegram: {
     label: "Telegram",
-    kind: "Thật",
-    cls: "border-sky-500/25 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+    kind: "Kênh thật",
+    shortKind: "Thật",
+    simulated: false,
+    cls: "border-solid border-sky-600/30 bg-sky-50 text-sky-800 dark:border-sky-400/35 dark:bg-sky-500/15 dark:text-sky-200",
   },
   shopee: {
     label: "Shopee",
     kind: "Mô phỏng",
-    cls: "border-orange-500/25 bg-orange-500/10 text-orange-700 dark:text-orange-300",
+    shortKind: "Mô phỏng",
+    simulated: true,
+    cls: "border-dashed border-orange-600/40 bg-orange-50/75 text-orange-800 dark:border-orange-400/40 dark:bg-orange-500/12 dark:text-orange-200",
   },
   zalo: {
     label: "Zalo",
     kind: "Mô phỏng",
-    cls: "border-blue-500/25 bg-blue-500/10 text-blue-700 dark:text-blue-300",
+    shortKind: "Mô phỏng",
+    simulated: true,
+    cls: "border-dashed border-blue-600/40 bg-blue-50/75 text-blue-800 dark:border-blue-400/40 dark:bg-blue-500/12 dark:text-blue-200",
   },
   webchat: {
     label: "WebChat",
     kind: "Mô phỏng",
-    cls: "border-violet-500/25 bg-violet-500/10 text-violet-700 dark:text-violet-300",
+    shortKind: "Mô phỏng",
+    simulated: true,
+    cls: "border-dashed border-teal-600/40 bg-teal-50/75 text-teal-800 dark:border-teal-400/40 dark:bg-teal-500/12 dark:text-teal-200",
   },
 };
 
@@ -107,10 +115,11 @@ export function ChannelBadge({ channel, compact = false }) {
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${meta.cls}`}
+      title={meta.simulated ? `${meta.label} — Kênh mô phỏng kiểm thử` : `${meta.label} — Kênh thật hai chiều`}
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[11px] font-medium leading-tight ${meta.cls}`}
     >
-      <ChannelIcon channel={ch} className="h-3 w-3" />
-      <span>{compact ? meta.kind : `${meta.label} · ${meta.kind}`}</span>
+      <ChannelIcon channel={ch} className="h-3 w-3 shrink-0" />
+      <span>{compact ? meta.shortKind : `${meta.label} · ${meta.shortKind}`}</span>
     </span>
   );
 }
@@ -121,11 +130,11 @@ const STATUS_META = {
     text: "text-amber-700 dark:text-amber-300",
   },
   IN_PROGRESS: {
-    label: "Đang tư vấn",
+    label: "Đang xử lý",
     text: "text-blue-700 dark:text-blue-300",
   },
   RESOLVED: {
-    label: "Đã hoàn tất",
+    label: "Hoàn tất",
     text: "text-emerald-700 dark:text-emerald-300",
   },
 };
@@ -173,9 +182,9 @@ export function StatusIcon({ status, className = "h-3.5 w-3.5" }) {
 export function StatusDot({ status, showCode = false }) {
   const meta = STATUS_META[status] || STATUS_META.OPEN;
   return (
-    <span className={`inline-flex items-center gap-1.5 text-[10px] font-medium ${meta.text}`}>
-      <StatusIcon status={status} className="h-3 w-3 shrink-0" />
-      <span>{showCode ? `${meta.label} (${status})` : status}</span>
+    <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${meta.text}`}>
+      <StatusIcon status={status} className="h-3.5 w-3.5 shrink-0" />
+      <span>{showCode ? `${meta.label} (${status})` : meta.label}</span>
     </span>
   );
 }

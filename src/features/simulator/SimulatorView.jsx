@@ -40,27 +40,27 @@ const CHANNELS = [
     id: "webchat",
     name: "WebChat",
     label: "WebChat",
-    headerBg: "bg-[#7C3AED]",
-    activeCard: "border-violet-500/50 bg-violet-500/10 text-violet-700 dark:text-violet-300",
+    headerBg: "bg-[#0F766E]",
+    activeCard: "border-teal-600/50 bg-teal-50 text-teal-800 dark:border-teal-400/45 dark:bg-teal-500/15 dark:text-teal-200",
   },
 ];
 
 const WS_STATUS_META = {
-  connected: { label: "WS: Live", dot: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-400" },
-  mock: { label: "WS: Local Mock", dot: "bg-amber-400", text: "text-amber-700 dark:text-amber-300" },
-  connecting: { label: "WS: Connecting", dot: "bg-amber-400 animate-pulse", text: "text-amber-700 dark:text-amber-300" },
+  connected: { label: "WS: Trực tuyến", dot: "bg-emerald-500", text: "text-[var(--status-ok-text)]" },
+  mock: { label: "WS: Local Mock", dot: "bg-amber-500", text: "text-[var(--status-warn-text)]" },
+  connecting: { label: "WS: Đang kết nối", dot: "bg-amber-500 animate-pulse", text: "text-[var(--status-warn-text)]" },
   reconnecting: {
-    label: "WS: Reconnecting",
-    dot: "bg-amber-400 animate-pulse",
-    text: "text-amber-700 dark:text-amber-300",
+    label: "WS: Kết nối lại",
+    dot: "bg-amber-500 animate-pulse",
+    text: "text-[var(--status-warn-text)]",
   },
 };
 
 const QUICK_SCENARIO_CHIPS = [
-  { label: "Hỏi size áo", text: "Áo khoác này còn size M màu đen không shop?" },
-  { label: "Hỏi phí ship", text: "Ship về Quận 1 TP.HCM mất bao lâu và phí bao nhiêu ạ?" },
-  { label: "Đặt đơn", text: "Cho mình đặt 1 cái size L, thanh toán COD nhé shop!" },
-  { label: "Mở lại RESOLVED", text: "Shop ơi cho mình hỏi thêm về đơn vừa chốt lúc nãy ạ!" },
+  { label: "Khách nhắc khi chờ", text: "Shop ơi kiểm tra giúp mình với ạ, mình đợi nãy giờ rồi!" },
+  { label: "Đổi địa chỉ (test đóng ca)", text: "Khoan shop ơi, cho mình đổi địa chỉ giao sang Quận 3 nhé!" },
+  { label: "Khách quay lại (Reopen)", text: "Shop ơi cho mình hỏi thêm về đơn vừa chốt lúc nãy ạ!" },
+  { label: "Hỏi size & phí ship", text: "Áo khoác này còn size L màu đen không, ship Quận 1 bao lâu ạ?" },
 ];
 
 const FAULT_UI = ((typeof import.meta !== "undefined" && import.meta.env) || {}).VITE_ENABLE_FAULT_UI === "true";
@@ -291,8 +291,15 @@ export default function SimulatorView({ onOpenInbox }) {
     } catch (e) {
       setMilestoneStep(-1);
       if (e.status === 403) {
-        setMilestone("Lỗi 403: Kênh mô phỏng đang bị tắt phía server (ALLOW_SIMULATOR=false)");
-        note("ERR", `${label} LỖI 403: ALLOW_SIMULATOR=false`);
+        setMilestone(
+          `Lỗi 403 (${e.message || "Forbidden"}): Kiểm tra ALLOW_SIMULATOR, rule WAF hoặc URL CloudFront/Origin Guard`
+        );
+        note("ERR", `${label} LỖI 403: ${e.message || "Forbidden (ALLOW_SIMULATOR / WAF / Origin Guard)"}`);
+      } else if (e.status === 503) {
+        setMilestone(
+          `Lỗi 503 (${e.message || "Service Unavailable"}): Origin Guard chưa sẵn sàng hoặc lỗi đọc secret trên backend`
+        );
+        note("ERR", `${label} LỖI 503: ${e.message || "Origin Guard / SSM error"}`);
       } else {
         setMilestone(`Lỗi Mốc 1 (${e.status || "Mạng"}): ${e.message}`);
         note("ERR", `${label} LỖI ${e.status || ""}: ${e.message}`);
@@ -348,25 +355,34 @@ export default function SimulatorView({ onOpenInbox }) {
   );
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto bg-[#F6F7F9] p-3.5 md:grid-cols-12 md:p-4 dark:bg-[#09090B]">
-      <section className="elevated-sheet flex flex-col justify-between space-y-3 rounded-2xl border border-zinc-200/90 bg-white p-4 md:col-span-7 dark:border-white/[0.08] dark:bg-[#111114]">
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-amber-700 dark:text-amber-300">
-                Mô phỏng
-              </span>
-              <h2 className="mt-1 text-base font-bold tracking-tight text-zinc-950 dark:text-white">
-                Giả lập khách hàng đa kênh
-              </h2>
+    <div className="flex min-h-0 flex-1 flex-col bg-[var(--bg-canvas)]">
+      {/* Dải cô lập thị giác chế độ Simulator */}
+      <div className="sim-mode-strip flex flex-wrap items-center justify-between gap-2 border-b border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] px-4 py-2 text-xs text-[var(--status-warn-text)]">
+        <div className="flex items-center gap-2 font-semibold">
+          <span className="inline-block h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
+          <span>CHẾ ĐỘ MÔ PHỎNG — Dữ liệu kiểm thử đa kênh (Shopee · Zalo · WebChat) · Không gửi ra khách thật</span>
+        </div>
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 font-mono text-[11px] font-medium ${wsMeta.text}`}
+        >
+          <span className={`h-1.5 w-1.5 rounded-full ${wsMeta.dot}`} />
+          {wsMeta.label}
+        </span>
+      </div>
+
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto overscroll-contain p-3.5 md:grid-cols-12 md:p-4">
+        <section className="flex flex-col justify-between space-y-3 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs md:col-span-7">
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h1 className="text-base font-semibold tracking-tight text-[var(--text-primary)]">
+                  Giả lập khách hàng đa kênh
+                </h1>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                  Bắn tin vào webhook công khai để kiểm thử luồng hàng đợi, khử trùng và phản hồi hai chiều.
+                </p>
+              </div>
             </div>
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border border-zinc-200 px-2.5 py-1 font-mono text-[11px] font-medium dark:border-white/15 ${wsMeta.text}`}
-            >
-              <span className={`h-1.5 w-1.5 rounded-full ${wsMeta.dot}`} />
-              {wsMeta.label}
-            </span>
-          </div>
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {CHANNELS.map((c) => {
@@ -375,32 +391,26 @@ export default function SimulatorView({ onOpenInbox }) {
                 <button
                   type="button"
                   key={c.id}
-                  className={`relative flex items-center gap-2.5 overflow-hidden rounded-xl border px-3 py-2 text-left text-xs transition ${
+                  aria-pressed={active}
+                  className={`relative flex items-center gap-2.5 overflow-hidden rounded-[10px] border border-dashed px-3 py-2 text-left text-xs transition-colors active:scale-[0.98] ${
                     active
-                      ? c.activeCard
-                      : "border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/5"
+                      ? `${c.activeCard} border-solid`
+                      : "border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                   onClick={() => setChannel(c.id)}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="simChannelActive"
-                      transition={{ type: "spring", stiffness: 450, damping: 34 }}
-                      className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-current"
-                    />
-                  )}
                   <ChannelIcon channel={c.id} className="h-4 w-4 shrink-0" />
                   <div className="min-w-0">
                     <div className="truncate font-semibold">{c.name}</div>
-                    <div className="font-mono text-[9px] uppercase opacity-75">Mô phỏng</div>
+                    <div className="text-[11px] opacity-80">Mô phỏng</div>
                   </div>
                 </button>
               );
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span className="text-zinc-500 dark:text-zinc-400">Mẫu nhanh:</span>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="text-[var(--text-secondary)]">Khách mẫu:</span>
             {[
               { ch: "shopee", id: "shopee_a1", name: "Nguyễn Văn A", label: "Shopee A1" },
               { ch: "shopee", id: "shopee_a2", name: "Nguyễn Văn A", label: "Shopee A2" },
@@ -413,10 +423,10 @@ export default function SimulatorView({ onOpenInbox }) {
                   key={p.id}
                   type="button"
                   aria-pressed={isPresetActive}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-medium transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
                     isPresetActive
-                      ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-950"
-                      : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-400 dark:border-white/10 dark:bg-[#18181C] dark:text-zinc-200"
+                      ? "border-[var(--accent-solid)] bg-[var(--accent-solid)] text-white"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
                   }`}
                   onClick={() => {
                     setChannel(p.ch);
@@ -434,20 +444,24 @@ export default function SimulatorView({ onOpenInbox }) {
 
           <div className="grid gap-2.5 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">Tên khách</label>
+              <label htmlFor="sim-customer-name" className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+                Tên khách hàng
+              </label>
               <input
-                aria-label="Tên khách hàng"
-                className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-sm text-zinc-900 dark:border-white/15 dark:bg-[#09090B] dark:text-white"
+                id="sim-customer-name"
+                className="w-full rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-1.5 text-base text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:bg-[var(--bg-surface)] focus:outline-none sm:text-sm"
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="Tên khách"
+                placeholder="Trần Thị Bích"
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">Mã khách</label>
+              <label htmlFor="sim-customer-id" className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+                Mã khách hàng
+              </label>
               <input
-                aria-label="Mã khách"
-                className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-1.5 font-mono text-xs text-zinc-900 dark:border-white/15 dark:bg-[#09090B] dark:text-white"
+                id="sim-customer-id"
+                className="w-full rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-1.5 font-mono text-base text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:bg-[var(--bg-surface)] focus:outline-none sm:text-xs"
                 value={customerId}
                 onChange={(e) => setCustomerId(e.target.value)}
                 placeholder="shopee_user_889"
@@ -456,16 +470,16 @@ export default function SimulatorView({ onOpenInbox }) {
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
-              Mã tin nhắn
+            <label htmlFor="sim-external-id" className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+              Mã tin nhắn ngoài (externalMessageId)
             </label>
             <div className="relative flex items-center">
               <input
-                aria-label="Mã tin nhắn"
-                className="w-full rounded-xl border border-zinc-300 bg-zinc-50 py-1.5 pl-3 pr-16 font-mono text-xs text-zinc-900 dark:border-white/15 dark:bg-[#09090B] dark:text-white"
+                id="sim-external-id"
+                className="w-full rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] py-1.5 pl-3 pr-16 font-mono text-base text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:bg-[var(--bg-surface)] focus:outline-none sm:text-xs"
                 value={externalMessageId}
                 onChange={(e) => setExternalMessageId(e.target.value)}
-                placeholder="Tự sinh hoặc nhập tay để thử chống trùng"
+                placeholder="sim_1732264200_123"
               />
               <div className="absolute right-1.5 flex items-center gap-1">
                 <button
@@ -473,16 +487,16 @@ export default function SimulatorView({ onOpenInbox }) {
                   aria-label="Sao chép externalMessageId"
                   title="Sao chép ID"
                   onClick={copyExternalId}
-                  className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-800 dark:hover:bg-white/10 dark:hover:text-white"
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
                 >
-                  {copiedMsgId ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedMsgId ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
                 </button>
                 <button
                   type="button"
                   aria-label="Tạo externalMessageId mới"
                   title="Tạo ID mới"
                   onClick={() => setExternalMessageId(rid())}
-                  className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-800 dark:hover:bg-white/10 dark:hover:text-white"
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                 </button>
@@ -492,8 +506,8 @@ export default function SimulatorView({ onOpenInbox }) {
 
           <div>
             <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-              <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
-                Nội dung tin nhắn <span className="font-mono font-normal opacity-70">(Enter gửi)</span>
+              <label htmlFor="sim-message-text" className="text-xs font-medium text-[var(--text-secondary)]">
+                Nội dung tin nhắn <span className="font-mono text-[11px] opacity-75">(Enter gửi)</span>
               </label>
               <div className="flex flex-wrap items-center gap-1">
                 {QUICK_SCENARIO_CHIPS.map((chip) => (
@@ -501,7 +515,7 @@ export default function SimulatorView({ onOpenInbox }) {
                     key={chip.label}
                     type="button"
                     onClick={() => setText(chip.text)}
-                    className="rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[10px] font-medium text-zinc-600 transition hover:border-zinc-400 hover:text-zinc-950 dark:border-white/10 dark:bg-[#18181C] dark:text-zinc-300 dark:hover:text-white"
+                    className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
                   >
                     {chip.label}
                   </button>
@@ -509,8 +523,8 @@ export default function SimulatorView({ onOpenInbox }) {
               </div>
             </div>
             <textarea
-              aria-label="Nội dung tin giả lập"
-              className="w-full rounded-xl border border-zinc-300 bg-zinc-50 p-2 text-sm text-zinc-900 dark:border-white/15 dark:bg-[#09090B] dark:text-white"
+              id="sim-message-text"
+              className="w-full rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-2.5 text-base text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:bg-[var(--bg-surface)] focus:outline-none sm:text-sm"
               rows={2}
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -524,31 +538,29 @@ export default function SimulatorView({ onOpenInbox }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <motion.button
-              whileTap={{ scale: 0.97 }}
+            <button
               type="button"
               disabled={busy}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-950 px-4 py-2 text-xs font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200"
+              className="inline-flex items-center gap-1.5 rounded-[10px] bg-[var(--accent-solid)] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[var(--accent-solid-hover)] active:scale-[0.97] disabled:opacity-50"
               onClick={sendNormal}
             >
               <Send className="h-3.5 w-3.5" />
-              Gửi
-            </motion.button>
-            <motion.button
-              whileTap={{ scale: 0.97 }}
+              Gửi tin mô phỏng
+            </button>
+            <button
               type="button"
               disabled={busy}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-zinc-100 px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-200 disabled:opacity-50 dark:border-white/15 dark:bg-[#18181C] dark:text-zinc-100 dark:hover:bg-zinc-800"
+              className="inline-flex items-center gap-1.5 rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] active:scale-[0.97] disabled:opacity-50"
               onClick={sendDuplicate}
             >
               <Repeat className="h-3.5 w-3.5" />
-              Gửi trùng ID
-            </motion.button>
+              Gửi trùng ID (Test chống trùng)
+            </button>
             {FAULT_UI && (
               <button
                 type="button"
                 disabled={busy}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/45 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-300"
+                className="inline-flex items-center gap-1.5 rounded-[10px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 text-xs font-semibold text-[var(--status-danger-text)] hover:opacity-90 disabled:opacity-50"
                 onClick={sendFault}
               >
                 <AlertTriangle className="h-3.5 w-3.5" />
@@ -827,20 +839,21 @@ export default function SimulatorView({ onOpenInbox }) {
                   type="submit"
                   disabled={busy || !text.trim()}
                   aria-label="Gửi từ điện thoại mô phỏng"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-zinc-800 disabled:opacity-40 dark:bg-white dark:text-zinc-950"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--accent-solid)] text-white transition hover:bg-[var(--accent-solid-hover)] disabled:opacity-40"
                 >
                   <Send className="h-3.5 w-3.5" />
                 </button>
               </form>
-              <div className="mt-2 flex items-center justify-between font-mono text-[9px] text-zinc-400">
+              <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-[var(--text-muted)]">
                 <span>{wsMeta.label}</span>
-                <span className="h-1 w-24 rounded-full bg-zinc-300 dark:bg-zinc-700" aria-hidden="true" />
+                <span className="h-1 w-24 rounded-full bg-[var(--border-strong)]" aria-hidden="true" />
                 <span aria-hidden="true" className="w-12" />
               </div>
             </div>
           </div>
         </div>
       </section>
+      </div>
     </div>
   );
 }

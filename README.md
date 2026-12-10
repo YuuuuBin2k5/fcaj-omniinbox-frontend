@@ -31,19 +31,19 @@ Sao chép `.env.example` thành `.env.local` (khi dev cloud) hoặc `.env.produc
 | Biến môi trường | Ý nghĩa | Nguồn bàn giao |
 | :--- | :--- | :--- |
 | `VITE_USE_MOCK` | `"true"` (local mock) hoặc `"false"` (AWS thật) | Tự cấu hình |
-| `VITE_REST_API_URL` | Invoke URL stage `prod` của REST API Gateway | Hoài Nam |
+| `VITE_REST_API_URL` | `PUBLIC_API_BASE_URL` qua CloudFront + WAF (`https://<CLOUDFRONT_DOMAIN>/prod`) | Duy |
 | `VITE_WS_URL` | WebSocket URL (`wss://.../prod`) | Duy |
 | `VITE_COGNITO_USER_POOL_ID` | Cognito User Pool ID (`ap-southeast-1_...`) | Vi |
 | `VITE_COGNITO_CLIENT_ID` | Cognito App Client ID (`Public client`) | Vi |
 | `VITE_AUTH_HEADER_PREFIX` | Để trống (gửi ID token thẳng) hoặc `Bearer` | Vi / Hoài Nam |
-| `VITE_SIMULATOR_WEBHOOK_AUTH` | `"false"` mặc định; đặt `"true"` khi gọi `/simulator/webhook/{channel}` có Cognito | Hoài Nam / Nhật Anh |
+| `VITE_SIMULATOR_WEBHOOK_AUTH` | `"false"` mặc định theo baseline v3 (public webhook qua CloudFront); chỉ bật `"true"` khi dùng route mở rộng `/simulator/webhook/{channel}` có Cognito | Hoài Nam / Nhật Anh |
 | `VITE_ENABLE_AI` | `"false"` mặc định; chỉ bật `"true"` nếu Go AI ở Ngày 9 | Duy |
 | `VITE_ENABLE_FAULT_UI` | `"false"` mặc định; chỉ bật tạm khi test DLQ | Trung Nam |
 | `VITE_AGENT_LIST` | Danh sách `agentId` khớp claim JWT (UUID-safe `resolveAgentId`) | Vi / Cả nhóm |
 
 ## Build Production & Bàn giao CloudFront
 
-`package.json` gắn sẵn cổng kiểm tra `prebuild` (`scripts/check-env.mjs`) để **chặn tuyệt đối** việc build nhầm `VITE_USE_MOCK=true` hoặc còn placeholder lên S3/CloudFront:
+`package.json` gắn sẵn cổng kiểm tra `prebuild` (`scripts/check-env.mjs`) để **chặn tuyệt đối** việc build nhầm `VITE_USE_MOCK=true`, còn placeholder, trỏ thẳng URL `execute-api` thay vì CloudFront `/prod`, hoặc rò rỉ secret vào biến `VITE_*`:
 
 ```bash
 # Đã điền giá trị AWS thật và VITE_USE_MOCK=false trong .env.production.local
