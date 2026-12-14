@@ -244,7 +244,7 @@ function patchConversation(id, body = {}) {
   }
   if (assignedAgent !== undefined) {
     const trimmed = typeof assignedAgent === "string" ? assignedAgent.trim() : "";
-    if (!trimmed || trimmed.length > 50) {
+    if (!trimmed || trimmed.length > 128) {
       throw new ApiError(400, { error: "Invalid assignedAgent" });
     }
   }
@@ -464,6 +464,9 @@ export async function handle(method, pathWithQuery, body = {}) {
   const q = Object.fromEntries(url.searchParams);
 
   if (method === "POST" && parts[0] === "webhook" && parts.length === 2) return ingest(parts[1], body);
+  if (method === "POST" && parts[0] === "simulator" && parts[1] === "webhook" && parts.length === 3) {
+    return ingest(parts[2], body);
+  }
   if (method === "GET" && parts[0] === "conversations" && parts.length === 1) return listConversations(q);
   if (method === "GET" && parts[0] === "conversations" && parts[2] === "messages") return listMessages(parts[1], q);
   if (method === "PATCH" && parts[0] === "conversations" && parts.length === 2) return patchConversation(parts[1], body);

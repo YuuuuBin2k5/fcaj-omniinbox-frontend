@@ -83,10 +83,10 @@ export default function CustomSelect({
         disabled={disabled}
         onClick={() => !disabled && setOpen((v) => !v)}
         onKeyDown={handleTriggerKeyDown}
-        className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+        className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 ${
           open
-            ? "border-zinc-900 bg-zinc-100 text-zinc-950 dark:border-white/35 dark:bg-white/10 dark:text-white"
-            : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50 dark:border-white/12 dark:bg-[#18181C] dark:text-zinc-200 dark:hover:border-white/25 dark:hover:bg-white/[0.06]"
+            ? "border-[var(--accent-solid)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
+            : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)]"
         }`}
       >
         {triggerPrefix}
@@ -100,12 +100,12 @@ export default function CustomSelect({
           <motion.div
             role="listbox"
             aria-label={ariaLabel}
-            initial={{ opacity: 0, y: 4, scale: 0.98 }}
+            initial={{ opacity: 0, y: 4, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 4, scale: 0.98 }}
-            transition={{ duration: 0.14 }}
-            className={`surface-specular absolute top-full z-40 mt-1.5 min-w-[220px] max-w-[280px] overflow-hidden rounded-xl border border-zinc-200 bg-white p-1 shadow-xl dark:border-white/15 dark:bg-[#141418] ${
-              align === "right" ? "right-0" : "left-0"
+            exit={{ opacity: 0, y: 4, scale: 0.97 }}
+            transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
+            className={`popover-surface absolute top-full z-40 mt-1.5 min-w-[220px] max-w-[280px] overflow-hidden rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 overscroll-contain ${
+              align === "right" ? "right-0 origin-top-right" : "left-0 origin-top-left"
             }`}
           >
             {options.map((opt, idx) => {
@@ -119,20 +119,20 @@ export default function CustomSelect({
                   aria-selected={isSelected}
                   onMouseEnter={() => setActiveIdx(idx)}
                   onClick={() => commit(opt)}
-                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition ${
+                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
                     isHighlighted
-                      ? "bg-zinc-100 text-zinc-950 dark:bg-white/[0.08] dark:text-white"
-                      : "text-zinc-700 dark:text-zinc-300"
+                      ? "bg-[var(--bg-surface-hover)] text-[var(--text-primary)]"
+                      : "text-[var(--text-secondary)]"
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     {opt.icon}
                     <div className="min-w-0">
-                      <div className="truncate font-medium">{opt.label}</div>
-                      {opt.sub && <div className="truncate font-mono text-[10px] text-zinc-400">{opt.sub}</div>}
+                      <div className="truncate font-medium text-[var(--text-primary)]">{opt.label}</div>
+                      {opt.sub && <div className="truncate font-mono text-[11px] text-[var(--text-muted)]">{opt.sub}</div>}
                     </div>
                   </div>
-                  {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-sky-500" />}
+                  {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-solid)]" />}
                 </button>
               );
             })}

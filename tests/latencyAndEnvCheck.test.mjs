@@ -31,9 +31,9 @@ test("LatencyTracker khử trùng theo messageId, tính đúng p50/p95 và CSV",
 test("check-env.mjs chặn cấu hình Mock/placeholder và cho qua cấu hình Cloud hợp lệ", () => {
   const bad = validateProductionEnv({
     VITE_USE_MOCK: "true",
-    VITE_REST_API_URL: "https://xxxxxx.execute-api.ap-southeast-1.amazonaws.com/prod",
-    VITE_WS_URL: "wss://yyyyyy.execute-api.ap-southeast-1.amazonaws.com/prod",
-    VITE_COGNITO_USER_POOL_ID: "ap-southeast-1_xxxxxxxx",
+    VITE_REST_API_URL: "https://xxxxxx.execute-api.ap-southeast-2.amazonaws.com/prod",
+    VITE_WS_URL: "wss://yyyyyy.execute-api.ap-southeast-2.amazonaws.com/prod",
+    VITE_COGNITO_USER_POOL_ID: "ap-southeast-2_xxxxxxxx",
     VITE_COGNITO_CLIENT_ID: "xxxxxxxxxxxxxxxxxxxxxxxxxx",
   });
   assert.equal(bad.ok, false);
@@ -41,9 +41,9 @@ test("check-env.mjs chặn cấu hình Mock/placeholder và cho qua cấu hình 
 
   const good = validateProductionEnv({
     VITE_USE_MOCK: "false",
-    VITE_REST_API_URL: "https://abc123def4.execute-api.ap-southeast-1.amazonaws.com/prod",
-    VITE_WS_URL: "wss://ghi567jkl8.execute-api.ap-southeast-1.amazonaws.com/prod",
-    VITE_COGNITO_USER_POOL_ID: "ap-southeast-1_TestPool1",
+    VITE_REST_API_URL: "https://d111111abcdef8.cloudfront.net/prod",
+    VITE_WS_URL: "wss://ghi567jkl8.execute-api.ap-southeast-2.amazonaws.com/prod",
+    VITE_COGNITO_USER_POOL_ID: "ap-southeast-2_TestPool1",
     VITE_COGNITO_CLIENT_ID: "1a2b3c4d5e6f7g8h9i0j",
   });
   assert.equal(good.ok, true);
@@ -52,12 +52,55 @@ test("check-env.mjs chặn cấu hình Mock/placeholder và cho qua cấu hình 
   // ID thật vô tình chứa 4 chữ 'x' (ví dụ prefix/token ngẫu nhiên) KHÔNG được báo nhầm placeholder 6 chữ xxxxxx
   const withFourX = validateProductionEnv({
     VITE_USE_MOCK: "false",
-    VITE_REST_API_URL: "https://abcxxxxdef.execute-api.ap-southeast-1.amazonaws.com/prod",
-    VITE_WS_URL: "wss://ghi567jkl8.execute-api.ap-southeast-1.amazonaws.com/prod",
-    VITE_COGNITO_USER_POOL_ID: "ap-southeast-1_TestPool1",
+    VITE_REST_API_URL: "https://d1xxxx1abcdef8.cloudfront.net/prod",
+    VITE_WS_URL: "wss://ghi567jkl8.execute-api.ap-southeast-2.amazonaws.com/prod",
+    VITE_COGNITO_USER_POOL_ID: "ap-southeast-2_TestPool1",
     VITE_COGNITO_CLIENT_ID: "1a2b3c4d5e6f7g8h9i0j",
   });
   assert.equal(withFourX.ok, true);
+
+  // Trỏ thẳng execute-api hoặc thiếu /prod phải bị chặn theo kiến trúc CloudFront v3
+  const directExecuteApi = validateProductionEnv({
+    VITE_USE_MOCK: "false",
+    VITE_REST_API_URL: "https://abc123def4.execute-api.ap-southeast-2.amazonaws.com/prod",
+    VITE_WS_URL: "wss://ghi567jkl8.execute-api.ap-southeast-2.amazonaws.com/prod",
+    VITE_COGNITO_USER_POOL_ID: "ap-southeast-2_TestPool1",
+    VITE_COGNITO_CLIENT_ID: "1a2b3c4d5e6f7g8h9i0j",
+  });
+  assert.equal(directExecuteApi.ok, false);
+  assert.ok(directExecuteApi.errors.some((e) => e.includes("CloudFront")));
+
+  const missingProdPath = validateProductionEnv({
+    VITE_USE_MOCK: "false",
+    VITE_REST_API_URL: "https://d111111abcdef8.cloudfront.net",
+    VITE_WS_URL: "wss://ghi567jkl8.execute-api.ap-southeast-2.amazonaws.com/prod",
+    VITE_COGNITO_USER_POOL_ID: "ap-southeast-2_TestPool1",
+    VITE_COGNITO_CLIENT_ID: "1a2b3c4d5e6f7g8h9i0j",
+  });
+  assert.equal(missingProdPath.ok, false);
+
+  const trailingSlashCloudFront = validateProductionEnv({
+    VITE_USE_MOCK: "false",
+    VITE_REST_API_URL: "https://d111111abcdef8.cloudfront.net/prod/",
+    VITE_WS_URL: "wss://ghi567jkl8.execute-api.ap-southeast-2.amazonaws.com/prod",
+    VITE_COGNITO_USER_POOL_ID: "ap-southeast-2_TestPool1",
+    VITE_COGNITO_CLIENT_ID: "1a2b3c4d5e6f7g8h9i0j",
+  });
+  assert.equal(trailingSlashCloudFront.ok, true);
+
+  // Chặn rò rỉ secret/token vào biến VITE_* và cảnh báo nếu bật VITE_SIMULATOR_WEBHOOK_AUTH
+  const leakedSecret = validateProductionEnv({
+    VITE_USE_MOCK: "false",
+    VITE_REST_API_URL: "https://d111111abcdef8.cloudfront.net/prod",
+    VITE_WS_URL: "wss://ghi567jkl8.execute-api.ap-southeast-2.amazonaws.com/prod",
+    VITE_COGNITO_USER_POOL_ID: "ap-southeast-2_TestPool1",
+    VITE_COGNITO_CLIENT_ID: "1a2b3c4d5e6f7g8h9i0j",
+    VITE_ORIGIN_VERIFY_SECRET: "leak",
+    VITE_SIMULATOR_WEBHOOK_AUTH: "true",
+  });
+  assert.equal(leakedSecret.ok, false);
+  assert.ok(leakedSecret.errors.some((e) => e.includes("VITE_ORIGIN_VERIFY_SECRET")));
+  assert.ok(leakedSecret.warnings.some((w) => w.includes("VITE_SIMULATOR_WEBHOOK_AUTH")));
 
   // Chạy trực tiếp CLI check-env.mjs với .env.local hiện tại (VITE_USE_MOCK=true) -> phải exit code 1
   const failRun = spawnSync(process.execPath, ["scripts/check-env.mjs"], {
@@ -73,9 +116,9 @@ test("check-env.mjs chặn cấu hình Mock/placeholder và cho qua cấu hình 
     env: {
       ...process.env,
       VITE_USE_MOCK: "false",
-      VITE_REST_API_URL: "https://abc123def4.execute-api.ap-southeast-1.amazonaws.com/prod",
-      VITE_WS_URL: "wss://ghi567jkl8.execute-api.ap-southeast-1.amazonaws.com/prod",
-      VITE_COGNITO_USER_POOL_ID: "ap-southeast-1_TestPool1",
+      VITE_REST_API_URL: "https://d111111abcdef8.cloudfront.net/prod",
+      VITE_WS_URL: "wss://ghi567jkl8.execute-api.ap-southeast-2.amazonaws.com/prod",
+      VITE_COGNITO_USER_POOL_ID: "ap-southeast-2_TestPool1",
       VITE_COGNITO_CLIENT_ID: "1a2b3c4d5e6f7g8h9i0j",
     },
   });

@@ -14,10 +14,10 @@ const SimulatorView = lazy(() => import("./features/simulator/SimulatorView.jsx"
 
 function ViewFallback() {
   return (
-    <div className="flex flex-1 items-center justify-center bg-[#F6F7F9] text-xs text-zinc-500 dark:bg-[#09090B] dark:text-zinc-400">
-      <div className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 shadow-xs dark:border-white/10 dark:bg-[#111114]">
-        <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-500" />
-        <span className="font-mono text-[11px]">Đang tải không gian làm việc…</span>
+    <div className="flex flex-1 items-center justify-center bg-[var(--bg-canvas)] text-xs text-[var(--text-secondary)]">
+      <div className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 shadow-xs">
+        <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent-solid)]" />
+        <span className="font-mono text-xs">Đang tải không gian làm việc…</span>
       </div>
     </div>
   );
@@ -38,43 +38,44 @@ function ShortcutsModal({ open, onClose }) {
             role="dialog"
             aria-modal="true"
             aria-label="Bảng phím tắt OmniInbox"
-            initial={{ opacity: 0, scale: 0.96, y: 8 }}
+            initial={{ opacity: 0, scale: 0.97, y: 6 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            exit={{ opacity: 0, scale: 0.97, y: 6 }}
+            transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="surface-specular w-full max-w-md overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-white/15 dark:bg-[#111114]"
+            className="popover-surface w-full max-w-md overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overscroll-contain"
           >
-            <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-white/10">
-              <div className="flex items-center gap-2 text-xs font-bold text-zinc-950 dark:text-white">
-                <Keyboard className="h-4 w-4 text-sky-500" />
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+                <Keyboard className="h-4 w-4 text-[var(--accent-solid)]" />
                 <span>Phím tắt thao tác nhanh</span>
               </div>
               <button
                 type="button"
                 aria-label="Đóng bảng phím tắt"
                 onClick={onClose}
-                className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-white/10 dark:hover:text-white"
+                className="rounded-lg p-1 text-[var(--text-muted)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="grid gap-3 p-4 text-xs sm:grid-cols-2">
+            <div className="grid gap-2.5 p-4 text-xs sm:grid-cols-2">
               {[
-                ["J / K", "Hội thoại kế tiếp / trước"],
+                ["J / K", "Chuyển ca kế tiếp / trước"],
                 ["R", "Focus ô trả lời"],
-                ["/", "Tìm kiếm hoặc mở Mẫu nhanh"],
-                ["C", "Nhận xử lý hội thoại"],
-                ["E", "Hoàn tất / Mở lại"],
-                ["I", "Mở Contract Inspector"],
-                ["Ctrl + K", "Command Palette"],
-                ["?", "Mở / Đóng bảng phím tắt"],
+                ["/", "Tìm khách hoặc mở Mẫu nhanh"],
+                ["C", "Nhận ca đang mở"],
+                ["E", "Hoàn tất / Mở lại ca"],
+                ["H", "Mở bàn giao ca"],
+                ["I", "Mở / Đóng Chi tiết ca"],
+                ["Ctrl + K", "Bảng lệnh nhanh"],
               ].map(([keyLabel, desc]) => (
                 <div
                   key={keyLabel}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50 px-3 py-2 dark:border-white/10 dark:bg-[#09090B]"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2"
                 >
-                  <span className="text-zinc-600 dark:text-zinc-300">{desc}</span>
-                  <kbd className="kbd-cap shrink-0 rounded border border-zinc-300 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-zinc-900 dark:border-white/15 dark:bg-zinc-900 dark:text-white">
+                  <span className="text-[var(--text-secondary)]">{desc}</span>
+                  <kbd className="kbd-cap shrink-0 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--text-primary)]">
                     {keyLabel}
                   </kbd>
                 </div>
@@ -115,7 +116,8 @@ export default function App() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [externalConversations, setExternalConversations] = useState([]);
   const [externalSelectConv, setExternalSelectConv] = useState(null);
-  const [theme, setTheme] = useState(() => localStorage.getItem(THEME_KEY) || "dark");
+  const [inboxHasOpenThread, setInboxHasOpenThread] = useState(false);
+  const [theme, setTheme] = useState(() => localStorage.getItem(THEME_KEY) || "light");
   const profileRef = useRef(null);
 
   useEffect(() => {
@@ -242,7 +244,7 @@ export default function App() {
 
   if (!authed) {
     return (
-      <Suspense fallback={<div className="min-h-screen bg-[#F6F7F9] dark:bg-[#09090B]" />}>
+      <Suspense fallback={<div className="min-h-screen bg-[var(--bg-canvas)]" />}>
         <LandingPage
           authed={false}
           theme={theme}
@@ -304,64 +306,64 @@ export default function App() {
         className={
           isLanding
             ? "hidden"
-            : "flex h-screen supports-[height:100dvh]:h-dvh flex-col bg-[#F6F7F9] text-zinc-900 md:flex-row dark:bg-[#09090B] dark:text-zinc-100"
+            : "flex h-screen supports-[height:100dvh]:h-dvh flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] md:flex-row"
         }
       >
-        <aside className="relative z-30 hidden w-14 shrink-0 flex-col items-center justify-between border-r border-zinc-200/90 bg-[#F8F8FA] py-3 md:flex dark:border-white/[0.08] dark:bg-[#0B0B0E]">
+        <aside className="relative z-30 hidden w-14 shrink-0 flex-col items-center justify-between border-r border-[var(--border-subtle)] bg-[var(--bg-rail)] py-3 md:flex">
           <div className="flex flex-col items-center gap-3">
             <div className="group relative">
               <button
                 type="button"
                 aria-label="Về trang giới thiệu OmniInbox"
                 onClick={() => setView("landing")}
-                className="relative rounded-lg transition hover:opacity-85"
+                className="relative rounded-lg transition hover:opacity-85 active:scale-[0.97]"
               >
                 <BrandLogo size={32} showText={false} />
                 <span
                   aria-hidden="true"
-                  className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[#F8F8FA] dark:ring-[#0B0B0E] ${
-                    USE_MOCK ? "bg-amber-400" : "bg-emerald-500"
+                  className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--bg-rail)] ${
+                    USE_MOCK ? "bg-amber-500" : "bg-emerald-500"
                   }`}
                 />
               </button>
-              <span className="pointer-events-none absolute left-full top-1/2 z-50 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-900 opacity-0 shadow-lg transition group-hover:opacity-100 dark:border-white/15 dark:bg-[#18181C] dark:text-zinc-100">
+              <span className="popover-surface pointer-events-none absolute left-full top-1/2 z-50 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] opacity-0 transition group-hover:opacity-100">
                 OmniInbox · {USE_MOCK ? "Local Mock" : "AWS Cloud"}
               </span>
             </div>
 
-            <div className="h-px w-7 bg-zinc-200 dark:bg-white/10" />
+            <div className="h-px w-7 bg-[var(--border-subtle)]" />
 
-            <nav className="flex flex-col items-center gap-1.5">
+            <nav aria-label="Điều hướng chính" className="flex flex-col items-center gap-1.5">
               {navItems.map((n) => {
                 const Icon = n.icon;
                 const active = view === n.id;
                 return (
                   <div key={n.id} className="group relative">
                     {active && (
-                      <motion.span
-                        layoutId="railActiveBar"
-                        transition={{ type: "spring", stiffness: 500, damping: 36 }}
-                        className="absolute -left-2 top-2 bottom-2 w-[3px] rounded-r-full bg-zinc-950 dark:bg-white"
+                      <span
+                        aria-hidden="true"
+                        className="absolute -left-2 top-2 bottom-2 w-[3px] rounded-r-full bg-[var(--accent-solid)]"
                       />
                     )}
                     <button
                       type="button"
                       aria-label={n.label}
+                      aria-current={active ? "page" : undefined}
                       onClick={() => setView(n.id)}
-                      className={`relative flex h-10 w-10 items-center justify-center rounded-xl transition ${
+                      className={`relative flex h-10 w-10 items-center justify-center rounded-xl transition-colors active:scale-[0.97] ${
                         active
-                          ? "bg-zinc-900 text-white shadow-xs dark:bg-white dark:text-zinc-950"
-                          : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
+                          ? "bg-[var(--accent-solid)] text-white shadow-xs"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
                       }`}
                     >
-                      <Icon className="h-4 w-4" />
+                      <Icon className="h-[18px] w-[18px] shrink-0" />
                       {n.badge > 0 && (
-                        <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 font-mono text-[9px] font-bold text-white">
+                        <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 font-mono text-[10px] font-bold tabular-nums text-white">
                           {n.badge > 99 ? "99+" : n.badge}
                         </span>
                       )}
                     </button>
-                    <span className="pointer-events-none absolute left-full top-1/2 z-50 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-900 opacity-0 shadow-lg transition group-hover:opacity-100 dark:border-white/15 dark:bg-[#18181C] dark:text-zinc-100">
+                    <span className="popover-surface pointer-events-none absolute left-full top-1/2 z-50 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] opacity-0 transition group-hover:opacity-100">
                       {n.label}
                     </span>
                   </div>
@@ -376,11 +378,11 @@ export default function App() {
                 type="button"
                 aria-label="Tìm nhanh (Ctrl+K)"
                 onClick={() => setPaletteOpen(true)}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 text-zinc-600 transition hover:border-zinc-400 hover:text-zinc-950 dark:border-white/10 dark:text-zinc-400 dark:hover:border-white/25 dark:hover:text-white"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] active:scale-[0.97]"
               >
                 <Command className="h-4 w-4" />
               </button>
-              <span className="pointer-events-none absolute left-full top-1/2 z-50 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-900 opacity-0 shadow-lg transition group-hover:opacity-100 dark:border-white/15 dark:bg-[#18181C] dark:text-zinc-100">
+              <span className="popover-surface pointer-events-none absolute left-full top-1/2 z-50 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] opacity-0 transition group-hover:opacity-100">
                 Tìm nhanh · Ctrl+K
               </span>
             </div>
@@ -390,11 +392,11 @@ export default function App() {
                 type="button"
                 aria-label="Đổi giao diện Sáng/Tối"
                 onClick={toggleTheme}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 text-zinc-600 transition hover:border-zinc-400 hover:text-zinc-950 dark:border-white/10 dark:text-zinc-400 dark:hover:border-white/25 dark:hover:text-white"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] active:scale-[0.97]"
               >
                 {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </button>
-              <span className="pointer-events-none absolute left-full top-1/2 z-50 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-900 opacity-0 shadow-lg transition group-hover:opacity-100 dark:border-white/15 dark:bg-[#18181C] dark:text-zinc-100">
+              <span className="popover-surface pointer-events-none absolute left-full top-1/2 z-50 ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] opacity-0 transition group-hover:opacity-100">
                 {theme === "dark" ? "Chế độ Sáng" : "Chế độ Tối"}
               </span>
             </div>
@@ -405,10 +407,10 @@ export default function App() {
                 aria-label="Tài khoản nhân viên và phím tắt"
                 aria-expanded={profileOpen}
                 onClick={() => setProfileOpen((v) => !v)}
-                className={`flex h-9 w-9 items-center justify-center rounded-full border font-mono text-[10px] font-bold transition ${
+                className={`flex h-9 w-9 items-center justify-center rounded-full border font-mono text-[11px] font-bold transition-colors active:scale-[0.97] ${
                   profileOpen
-                    ? "border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-950"
-                    : "border-zinc-300 bg-zinc-100 text-zinc-800 hover:border-zinc-500 dark:border-white/15 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:border-white/35"
+                    ? "border-[var(--accent-solid)] bg-[var(--accent-solid)] text-white"
+                    : "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent-solid)]"
                 }`}
               >
                 {agentInitials(agentName)}
@@ -417,76 +419,69 @@ export default function App() {
               <AnimatePresence>
                 {profileOpen && (
                   <motion.div
-                    initial={{ opacity: 0, x: -6, scale: 0.97 }}
+                    initial={{ opacity: 0, x: -4, scale: 0.97 }}
                     animate={{ opacity: 1, x: 0, scale: 1 }}
-                    exit={{ opacity: 0, x: -6, scale: 0.97 }}
-                    transition={{ duration: 0.14 }}
-                    className="surface-specular absolute bottom-0 left-full z-50 ml-3 w-64 rounded-2xl border border-zinc-200 bg-white p-3 shadow-2xl dark:border-white/15 dark:bg-[#141418]"
+                    exit={{ opacity: 0, x: -4, scale: 0.97 }}
+                    transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
+                    className="popover-surface origin-bottom-left absolute bottom-0 left-full z-50 ml-3 w-64 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 overscroll-contain"
                   >
-                    <div className="flex items-center gap-2.5 border-b border-zinc-200 pb-2.5 dark:border-white/10">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-900 font-mono text-[11px] font-bold text-white dark:bg-white dark:text-zinc-950">
+                    <div className="flex items-center gap-2.5 border-b border-[var(--border-subtle)] pb-2.5">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent-solid)] font-mono text-xs font-bold text-white">
                         {agentInitials(agentName)}
                       </div>
                       <div className="min-w-0">
-                        <div className="truncate font-mono text-xs font-semibold text-zinc-950 dark:text-white">
+                        <div className="truncate font-mono text-xs font-semibold text-[var(--text-primary)]">
                           {agentName}
                         </div>
-                        <div className="mt-0.5 flex items-center gap-1 text-[10px] text-zinc-500 dark:text-zinc-400">
-                          <ShieldCheck className="h-3 w-3 text-emerald-500" />
+                        <div className="mt-0.5 flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
+                          <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                           <span>{USE_MOCK ? "Chế độ Local Mock" : "Amazon Cognito"}</span>
                         </div>
                       </div>
                     </div>
 
-                    <div className="mt-2.5 space-y-1.5 text-[11px] text-zinc-600 dark:text-zinc-400">
+                    <div className="mt-2.5 space-y-1.5 text-xs text-[var(--text-secondary)]">
                       <div className="flex items-center justify-between">
-                        <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                          Phím tắt nhanh
-                        </span>
+                        <span className="font-medium text-[var(--text-muted)]">Phím tắt nhanh</span>
                         <button
                           type="button"
                           onClick={() => {
                             setProfileOpen(false);
                             setShortcutsOpen(true);
                           }}
-                          className="inline-flex items-center gap-1 font-mono text-[10px] font-medium text-sky-600 hover:underline dark:text-sky-400"
+                          className="inline-flex items-center gap-1 font-medium text-[var(--accent-text)] hover:underline"
                         >
-                          <Keyboard className="h-3 w-3" />
+                          <Keyboard className="h-3.5 w-3.5" />
                           Tất cả (?)
                         </button>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span>Chuyển hội thoại</span>
-                        <span className="flex gap-1 font-mono">
-                          <kbd className="rounded border border-zinc-200 px-1 dark:border-white/15">J</kbd>
-                          <kbd className="rounded border border-zinc-200 px-1 dark:border-white/15">K</kbd>
+                        <span>Chuyển ca</span>
+                        <span className="flex gap-1 font-mono text-[11px]">
+                          <kbd className="rounded border border-[var(--border-strong)] px-1.5">J</kbd>
+                          <kbd className="rounded border border-[var(--border-strong)] px-1.5">K</kbd>
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span>Focus ô trả lời / Tìm</span>
-                        <span className="flex gap-1 font-mono">
-                          <kbd className="rounded border border-zinc-200 px-1 dark:border-white/15">R</kbd>
-                          <kbd className="rounded border border-zinc-200 px-1 dark:border-white/15">/</kbd>
+                        <span>Nhận / Bàn giao / Đóng</span>
+                        <span className="flex gap-1 font-mono text-[11px]">
+                          <kbd className="rounded border border-[var(--border-strong)] px-1.5">C</kbd>
+                          <kbd className="rounded border border-[var(--border-strong)] px-1.5">H</kbd>
+                          <kbd className="rounded border border-[var(--border-strong)] px-1.5">E</kbd>
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span>Hoàn tất / Nhận / Chi tiết</span>
-                        <span className="flex gap-1 font-mono">
-                          <kbd className="rounded border border-zinc-200 px-1 dark:border-white/15">E</kbd>
-                          <kbd className="rounded border border-zinc-200 px-1 dark:border-white/15">C</kbd>
-                          <kbd className="rounded border border-zinc-200 px-1 dark:border-white/15">I</kbd>
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span>Command Palette</span>
-                        <kbd className="rounded border border-zinc-200 px-1 font-mono dark:border-white/15">Ctrl+K</kbd>
+                        <span>Tìm nhanh</span>
+                        <kbd className="rounded border border-[var(--border-strong)] px-1.5 font-mono text-[11px]">
+                          Ctrl+K
+                        </kbd>
                       </div>
                     </div>
 
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-500/20 dark:text-rose-300"
+                      className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] py-2 text-xs font-semibold text-[var(--status-danger-text)] transition hover:opacity-90 active:scale-[0.98]"
                     >
                       <LogOut className="h-3.5 w-3.5" />
                       Đăng xuất
@@ -498,60 +493,66 @@ export default function App() {
           </div>
         </aside>
 
-        <header className="flex h-12 shrink-0 items-center justify-between gap-1.5 border-b border-zinc-200 bg-white px-2.5 md:hidden dark:border-white/10 dark:bg-[#09090B]">
-          <button type="button" aria-label="Về trang giới thiệu" onClick={() => setView("landing")} className="shrink-0">
-            <BrandLogo size={22} showText={false} />
-          </button>
+        {!(view === "inbox" && inboxHasOpenThread) && (
+          <header className="flex h-12 shrink-0 items-center justify-between gap-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 md:hidden">
+            <button type="button" aria-label="Về trang giới thiệu" onClick={() => setView("landing")} className="shrink-0">
+              <BrandLogo size={24} showText={false} />
+            </button>
 
-          <nav className="flex min-w-0 items-center gap-0.5 rounded-lg bg-zinc-100 p-0.5 dark:bg-zinc-900">
-            {navItems.map((n) => {
-              const Icon = n.icon;
-              const active = view === n.id;
-              return (
-                <button
-                  key={n.id}
-                  type="button"
-                  onClick={() => setView(n.id)}
-                  className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-semibold transition ${
-                    active
-                      ? "bg-white text-zinc-950 shadow-xs dark:bg-zinc-800 dark:text-white"
-                      : "text-zinc-600 dark:text-zinc-400"
-                  }`}
-                >
-                  <Icon className="h-3 w-3 shrink-0" />
-                  <span>{n.id === "landing" ? "Home" : n.short}</span>
-                </button>
-              );
-            })}
-          </nav>
+            <nav aria-label="Điều hướng di động" className="flex min-w-0 items-center gap-0.5 rounded-lg bg-[var(--bg-rail)] p-0.5">
+              {navItems.map((n) => {
+                const Icon = n.icon;
+                const active = view === n.id;
+                const isHome = n.id === "landing";
+                return (
+                  <button
+                    key={n.id}
+                    type="button"
+                    aria-label={n.label}
+                    onClick={() => setView(n.id)}
+                    className={`inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md py-1 text-xs font-medium transition-colors ${
+                      isHome ? "px-2" : "px-2.5"
+                    } ${
+                      active
+                        ? "bg-[var(--bg-surface)] font-semibold text-[var(--text-primary)] shadow-xs"
+                        : "text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    {!isHome && <span>{n.short}</span>}
+                  </button>
+                );
+              })}
+            </nav>
 
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              aria-label="Tìm nhanh"
-              onClick={() => setPaletteOpen(true)}
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 dark:border-white/15 dark:text-zinc-300"
-            >
-              <Search className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              aria-label="Đổi giao diện Sáng/Tối"
-              onClick={toggleTheme}
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 dark:border-white/15 dark:text-zinc-300"
-            >
-              {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-            </button>
-            <button
-              type="button"
-              aria-label="Đăng xuất"
-              onClick={handleLogout}
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 dark:border-white/15 dark:text-zinc-300"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </header>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="Tìm nhanh"
+                onClick={() => setPaletteOpen(true)}
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)]"
+              >
+                <Search className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Đổi giao diện Sáng/Tối"
+                onClick={toggleTheme}
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)]"
+              >
+                {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              </button>
+              <button
+                type="button"
+                aria-label="Đăng xuất"
+                onClick={handleLogout}
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)]"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </header>
+        )}
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className={view === "inbox" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
@@ -559,6 +560,7 @@ export default function App() {
               active={view === "inbox"}
               onOpenSimulator={() => setView("simulator")}
               onConversationsChange={setExternalConversations}
+              onActiveConvChange={setInboxHasOpenThread}
               externalSelectConv={externalSelectConv}
               onClearExternalSelect={() => setExternalSelectConv(null)}
             />

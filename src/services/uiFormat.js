@@ -122,14 +122,69 @@ export function isAwaitingReply(conv) {
   return !String(conv.lastMessage || "").startsWith("[NV] ");
 }
 
-// Nhãn SLA thời gian chờ cho hội thoại khách đang đợi phản hồi (chỉ hiện từ >= 5 phút).
-export function formatWaitBadge(conv, nowMs = Date.now()) {
+// Xác định mốc bắt đầu lượt chờ hiện tại của khách (không bị reset khi khách nhắn nhắc thêm hoặc khi shop gửi FAILED/UNKNOWN).
+export function resolveWaitingSince(conv, messages = null) {
   if (!isAwaitingReply(conv)) return null;
-  const ref = conv.lastMessageAt || conv.lastInboundAt;
+  if (conv.waitingSince) {
+    const ms = typeof conv.waitingSince === "number" ? conv.waitingSince : Date.parse(conv.waitingSince);
+    if (Number.isFinite(ms)) return ms;
+  }
+
+  if (Array.isArray(messages) && messages.length > 0) {
+    let firstUnansweredMs = null;
+    let sawSentOutbound = false;
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const m = messages[i];
+      if (!m) continue;
+      if (m.direction === "OUTBOUND" && m.status === "SENT") {
+        sawSentOutbound = true;
+        break;
+      }
+      if (m.direction === "INBOUND" && m.createdAt) {
+        const ms = typeof m.createdAt === "number" ? m.createdAt : Date.parse(m.createdAt);
+        if (Number.isFinite(ms)) {
+          firstUnansweredMs = ms;
+        }
+      }
+    }
+    if (firstUnansweredMs !== null) return firstUnansweredMs;
+    if (sawSentOutbound) return null;
+  }
+
+  const ref = conv.lastInboundAt || conv.lastMessageAt;
   const ms = typeof ref === "number" ? ref : Date.parse(ref);
-  if (!Number.isFinite(ms)) return null;
-  const waitMin = Math.floor((nowMs - ms) / 60_000);
-  if (waitMin < 5) return null;
+  return Number.isFinite(ms) ? ms : null;
+}
+
+// Tính số phút khách đang chờ trong lượt hiện tại (trả null nếu không ở trạng thái chờ shop).
+export function getWaitDurationMinutes(conv, nowMs = Date.now(), messages = null) {
+  const sinceMs = resolveWaitingSince(conv, messages);
+  if (sinceMs === null) return null;
+  return Math.max(0, Math.floor((nowMs - sinceMs) / 60_000));
+}
+
+// Nhãn SLA thời gian chờ cho hội thoại khách đang đợi phản hồi (chỉ hiện từ >= 5 phút).
+export function formatWaitBadge(conv, nowMs = Date.now(), messages = null) {
+  const waitMin = getWaitDurationMinutes(conv, nowMs, messages);
+  if (waitMin === null || waitMin < 5) return null;
   const label = waitMin < 60 ? `Chờ ${waitMin}p` : `Chờ ${Math.floor(waitMin / 60)}h`;
   return { label, urgent: waitMin >= 15 };
+}
+
+// Sắp xếp danh sách hội thoại theo "recent" (mới nhất) hoặc "wait" (khách đang chờ lâu nhất lên trước).
+export function sortConversationsByMode(list = [], mode = "recent", messagesByConv = {}, nowMs = Date.now()) {
+  const arr = [...list];
+  if (mode !== "wait") {
+    return arr.sort((a, b) => (b.lastMessageAt || "").localeCompare(a.lastMessageAt || ""));
+  }
+  return arr.sort((a, b) => {
+    const aWait = resolveWaitingSince(a, messagesByConv?.[a.conversationId]);
+    const bWait = resolveWaitingSince(b, messagesByConv?.[b.conversationId]);
+    if (aWait !== null && bWait === null) return -1;
+    if (aWait === null && bWait !== null) return 1;
+    if (aWait !== null && bWait !== null && aWait !== bWait) {
+      return aWait - bWait; // Chờ lâu hơn (timestamp nhỏ hơn) đứng trên
+    }
+    return (b.lastMessageAt || "").localeCompare(a.lastMessageAt || "");
+  });
 }

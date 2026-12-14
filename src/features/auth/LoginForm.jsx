@@ -102,37 +102,37 @@ export default function LoginForm({ onDone, onClose, asModal = false }) {
   const card = (
     <motion.form
       onSubmit={submit}
-      initial={{ opacity: 0, scale: 0.96, y: 12 }}
+      initial={{ opacity: 0, scale: 0.97, y: 8 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.96, y: 8 }}
-      transition={{ type: "spring", stiffness: 420, damping: 32 }}
+      exit={{ opacity: 0, scale: 0.97, y: 6 }}
+      transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
       onClick={(e) => e.stopPropagation()}
-      className="elevated-sheet relative w-full max-w-md overflow-hidden rounded-2xl border border-zinc-200/90 bg-white dark:border-white/15 dark:bg-[#111114]"
+      className="popover-surface relative w-full max-w-md overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overscroll-contain"
     >
-      <div className="hero-grid-bg relative border-b border-zinc-200/80 bg-zinc-50/70 px-6 pb-4 pt-5 dark:border-white/[0.08] dark:bg-[#0D0D10]">
+      <div className="relative border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-6 pb-4 pt-5">
         {onClose && (
           <button
             type="button"
-            aria-label="Đóng"
+            aria-label="Đóng hộp đăng nhập"
             onClick={onClose}
-            className="absolute right-4 top-4 rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-800 dark:hover:bg-white/10 dark:hover:text-white"
+            className="absolute right-4 top-4 rounded-lg p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
           >
             <X className="h-4 w-4" />
           </button>
         )}
         <BrandLogo size={30} />
-        <h1 id="login-dialog-title" className="mt-3.5 text-lg font-bold tracking-tight text-zinc-950 dark:text-white">
+        <h1 id="login-dialog-title" className="mt-3.5 text-lg font-semibold tracking-tight text-[var(--text-primary)]">
           OmniInbox – Đăng nhập nhân viên
         </h1>
-        <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
           {USE_MOCK ? (
             <>
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-              Chế độ Local Mock · Chọn tài khoản dùng thử
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+              Chế độ Local Mock · Chọn tài khoản trực ca dùng thử
             </>
           ) : (
             <>
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               Xác thực qua Amazon Cognito
             </>
           )}
@@ -144,9 +144,9 @@ export default function LoginForm({ onDone, onClose, asModal = false }) {
           <>
             {USE_MOCK && (
               <div className="space-y-2">
-                <div className="flex items-center justify-between font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                  <span>Tài khoản dùng thử</span>
-                  <span>Phím 1–{MOCK_AGENTS.length}</span>
+                <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+                  <span>Tài khoản trực ca dùng thử</span>
+                  <span className="font-mono text-[11px] text-[var(--text-muted)]">Phím 1–{MOCK_AGENTS.length}</span>
                 </div>
                 <div className="grid gap-2">
                   {MOCK_AGENTS.map((a, idx) => {
@@ -155,53 +155,48 @@ export default function LoginForm({ onDone, onClose, asModal = false }) {
                     return (
                       <div
                         key={a}
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => setUsername(a)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            setUsername(a);
-                          }
-                        }}
-                        className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border p-2.5 text-left transition ${
+                        className={`flex items-center justify-between gap-2 rounded-[12px] border p-2 transition-colors ${
                           selected
-                            ? "border-zinc-900 bg-zinc-100/90 dark:border-white/40 dark:bg-white/[0.08]"
-                            : "border-zinc-200 bg-zinc-50/70 hover:border-zinc-300 dark:border-white/10 dark:bg-[#09090B] dark:hover:border-white/20"
+                            ? "border-[var(--accent-solid)] bg-[var(--bg-surface-selected)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]"
                         }`}
                       >
-                        <div className="flex min-w-0 items-center gap-2.5">
+                        <button
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setUsername(a)}
+                          className="flex min-w-0 flex-1 items-center gap-2.5 text-left focus:outline-none"
+                        >
                           <div
                             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold ring-1 ${ringCls}`}
                           >
                             {personaInitials(a)}
                           </div>
                           <div className="min-w-0">
-                            <div className="truncate font-mono text-xs font-semibold text-zinc-900 dark:text-white">
+                            <div className="truncate font-mono text-xs font-semibold text-[var(--text-primary)]">
                               {a}
                             </div>
-                            <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                              {PERSONA_ROLES[idx] || `Agent CSKH #${idx + 1} · Local Mock`}
+                            <div className="text-[11px] text-[var(--text-secondary)]">
+                              {PERSONA_ROLES[idx] || `Nhân viên CSKH #${idx + 1} · Local Mock`}
                             </div>
                           </div>
-                        </div>
+                        </button>
 
                         <div className="flex shrink-0 items-center gap-1.5">
-                          <kbd className="kbd-cap rounded border border-zinc-200 bg-white px-1.5 py-0.5 font-mono text-[9px] text-zinc-500 dark:border-white/15 dark:bg-zinc-900 dark:text-zinc-400">
+                          <kbd className="kbd-cap rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
                             {idx + 1}
                           </kbd>
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={(e) => {
-                              e.stopPropagation();
+                            onClick={() => {
                               setUsername(a);
                               submitWith(a);
                             }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2 py-1 text-[10px] font-semibold text-zinc-800 hover:border-zinc-500 dark:border-white/15 dark:bg-[#18181C] dark:text-zinc-100 dark:hover:border-white/35"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] active:scale-[0.97]"
                           >
                             <span>Vào</span>
-                            <ArrowRight className="h-2.5 w-2.5" />
+                            <ArrowRight className="h-3 w-3" />
                           </button>
                         </div>
                       </div>
@@ -216,36 +211,43 @@ export default function LoginForm({ onDone, onClose, asModal = false }) {
                 <button
                   type="button"
                   onClick={() => setShowCustomInput((v) => !v)}
-                  className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
                   <span>Hoặc nhập email đăng nhập khác</span>
-                  <ChevronDown className={`h-3 w-3 transition-transform ${showCustomInput ? "rotate-180" : ""}`} />
+                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showCustomInput ? "rotate-180" : ""}`} />
                 </button>
                 {showCustomInput && (
-                  <input
-                    autoFocus
-                    className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none dark:border-white/15 dark:bg-[#09090B] dark:text-white dark:focus:border-white/40"
-                    placeholder="agent.minh@omniinbox.local"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    autoComplete="username"
-                    required
-                  />
+                  <div>
+                    <label htmlFor="login-mock-email" className="sr-only">
+                      Email đăng nhập dùng thử
+                    </label>
+                    <input
+                      id="login-mock-email"
+                      autoFocus
+                      className="w-full rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-base text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:bg-[var(--bg-surface)] focus:outline-none sm:text-sm"
+                      placeholder="agent.minh@omniinbox.local"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      autoComplete="username"
+                      required
+                    />
+                  </div>
                 )}
-                <div className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
-                  <span>Không cần mật khẩu ở chế độ dùng thử</span>
+                <div className="flex items-center gap-2 rounded-[10px] border border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] px-3 py-2 text-xs text-[var(--status-warn-text)]">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+                  <span>Không cần mật khẩu ở chế độ Local Mock</span>
                 </div>
               </div>
             ) : (
               <>
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                  <label htmlFor="login-username" className="mb-1.5 block text-xs font-semibold text-[var(--text-primary)]">
                     Tên đăng nhập (Email)
                   </label>
                   <input
+                    id="login-username"
                     autoFocus
-                    className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none dark:border-white/15 dark:bg-[#09090B] dark:text-white dark:focus:border-white/40"
+                    className="w-full rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-base text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:bg-[var(--bg-surface)] focus:outline-none sm:text-sm"
                     placeholder="agent.minh@omniinbox.local"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
@@ -254,10 +256,13 @@ export default function LoginForm({ onDone, onClose, asModal = false }) {
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-zinc-700 dark:text-zinc-300">Mật khẩu</label>
+                  <label htmlFor="login-password" className="mb-1.5 block text-xs font-semibold text-[var(--text-primary)]">
+                    Mật khẩu
+                  </label>
                   <div className="relative">
                     <input
-                      className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-2 pr-9 text-sm text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none dark:border-white/15 dark:bg-[#09090B] dark:text-white dark:focus:border-white/40"
+                      id="login-password"
+                      className="w-full rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 pr-10 text-base text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:bg-[var(--bg-surface)] focus:outline-none sm:text-sm"
                       type={showPwd ? "text" : "password"}
                       placeholder="Nhập mật khẩu Cognito"
                       value={password}
@@ -267,9 +272,9 @@ export default function LoginForm({ onDone, onClose, asModal = false }) {
                     />
                     <button
                       type="button"
-                      aria-label="Hiện/ẩn mật khẩu"
+                      aria-label={showPwd ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
                       onClick={() => setShowPwd((v) => !v)}
-                      className="absolute right-2.5 top-2.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     >
                       {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -280,35 +285,40 @@ export default function LoginForm({ onDone, onClose, asModal = false }) {
           </>
         ) : (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
-              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-center text-emerald-700 dark:text-emerald-300">
-                01. Tài khoản hợp lệ ✓
+            <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
+              <div className="rounded-lg border border-[var(--status-ok-border)] bg-[var(--status-ok-bg)] px-2.5 py-1 text-center text-[var(--status-ok-text)]">
+                01. Tài khoản hợp lệ
               </div>
-              <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-center font-semibold text-sky-700 dark:text-sky-300">
+              <div className="rounded-lg border border-[var(--accent-solid)] bg-[var(--accent-soft)] px-2.5 py-1 text-center font-semibold text-[var(--accent-text)]">
                 02. Đặt mật khẩu mới
               </div>
             </div>
 
             <div>
-              <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              <label
+                htmlFor="login-new-password"
+                className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]"
+              >
                 <Lock className="h-3.5 w-3.5" />
                 Đặt mật khẩu mới (lần đầu đăng nhập Cognito)
               </label>
               <div className="relative">
                 <input
+                  id="login-new-password"
                   autoFocus
-                  className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-2 pr-9 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none dark:border-white/15 dark:bg-[#09090B] dark:text-white"
+                  className="w-full rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 pr-10 text-base text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:bg-[var(--bg-surface)] focus:outline-none sm:text-sm"
                   type={showNewPwd ? "text" : "password"}
                   placeholder="Nhập mật khẩu mới"
                   value={newPwd}
                   onChange={(e) => setNewPwd(e.target.value)}
+                  autoComplete="new-password"
                   required
                 />
                 <button
                   type="button"
-                  aria-label="Hiện/ẩn mật khẩu mới"
+                  aria-label={showNewPwd ? "Ẩn mật khẩu mới" : "Hiện mật khẩu mới"}
                   onClick={() => setShowNewPwd((v) => !v)}
-                  className="absolute right-2.5 top-2.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 >
                   {showNewPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -351,32 +361,29 @@ export default function LoginForm({ onDone, onClose, asModal = false }) {
         )}
 
         {error && (
-          <motion.p
-            initial={{ opacity: 0, x: -4 }}
-            animate={{ opacity: 1, x: [0, -4, 4, -2, 0] }}
-            transition={{ duration: 0.25 }}
-            className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs text-rose-700 dark:text-rose-300"
+          <p
+            role="alert"
+            className="rounded-[10px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-2.5 text-xs font-medium text-[var(--status-danger-text)]"
           >
             {error}
-          </motion.p>
+          </p>
         )}
 
-        <motion.button
-          whileTap={{ scale: 0.98 }}
+        <button
           disabled={busy}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-950 py-2.5 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-50 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--accent-solid)] py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--accent-solid-hover)] active:scale-[0.98] disabled:opacity-50"
         >
           {busy && <Loader2 className="h-4 w-4 animate-spin" />}
           <span>{busy ? "Đang xử lý…" : pending ? "Đổi mật khẩu" : "Đăng nhập"}</span>
-        </motion.button>
+        </button>
       </div>
 
-      <div className="flex items-center justify-between border-t border-zinc-200/80 bg-zinc-50/70 px-6 py-2.5 font-mono text-[10px] text-zinc-500 dark:border-white/[0.08] dark:bg-[#09090B] dark:text-zinc-400">
+      <div className="flex items-center justify-between border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-6 py-2.5 font-mono text-[11px] text-[var(--text-muted)]">
         <span className="inline-flex items-center gap-1.5">
           <Lock className="h-3 w-3" />
           {USE_MOCK ? "Phiên Local Mock" : "Bảo mật qua Amazon Cognito"}
         </span>
-        {asModal && <span>ESC đóng</span>}
+        {asModal && <span>Esc đóng</span>}
       </div>
     </motion.form>
   );
@@ -387,7 +394,7 @@ export default function LoginForm({ onDone, onClose, asModal = false }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="login-dialog-title"
-        className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/70 p-4 glass-panel"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 glass-panel"
         onClick={onClose}
       >
         {card}
@@ -396,6 +403,6 @@ export default function LoginForm({ onDone, onClose, asModal = false }) {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#F6F7F9] p-4 dark:bg-[#09090B]">{card}</div>
+    <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] p-4">{card}</div>
   );
 }

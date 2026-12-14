@@ -185,34 +185,37 @@ export default function CommandPalette({
           onClick={onClose}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: -10 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Bảng lệnh nhanh"
+            initial={{ opacity: 0, scale: 0.97, y: -6 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: -8 }}
-            transition={{ type: "spring", stiffness: 450, damping: 32 }}
+            exit={{ opacity: 0, scale: 0.97, y: -6 }}
+            transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="surface-specular w-full max-w-xl overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-white/15 dark:bg-[#111114]"
+            className="popover-surface w-full max-w-xl overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overscroll-contain"
           >
-            <div className="flex items-center gap-2.5 border-b border-zinc-200 px-3.5 py-3 dark:border-white/10">
-              <Search className="h-4 w-4 text-zinc-400" />
+            <div className="flex items-center gap-2.5 border-b border-[var(--border-subtle)] px-3.5 py-3">
+              <Search className="h-4 w-4 text-[var(--text-muted)]" />
               <input
                 autoFocus
                 aria-label="Tìm lệnh hoặc hội thoại"
-                className="w-full bg-transparent text-sm text-zinc-900 placeholder-zinc-400 focus:outline-none dark:text-white"
-                placeholder="Tìm khách hàng, customerId hoặc gõ lệnh nhanh…"
+                className="w-full bg-transparent text-base text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none sm:text-sm"
+                placeholder="Tìm khách hàng, mã khách hoặc gõ lệnh nhanh…"
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
                   setActiveIndex(0);
                 }}
               />
-              <kbd className="rounded border border-zinc-200 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400 dark:border-white/15">
-                ESC
+              <kbd className="rounded border border-[var(--border-strong)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-muted)]">
+                Esc
               </kbd>
             </div>
 
-            <div className="max-h-80 overflow-y-auto p-1.5">
+            <div className="max-h-80 overflow-y-auto overscroll-contain p-1.5">
               {items.length === 0 ? (
-                <div className="py-10 text-center text-xs text-zinc-500">Không tìm thấy lệnh hay hội thoại phù hợp.</div>
+                <div className="py-10 text-center text-xs text-[var(--text-muted)]">Không tìm thấy lệnh hay hội thoại phù hợp.</div>
               ) : (
                 items.map((item, idx) => {
                   const Icon = item.icon;
@@ -221,7 +224,7 @@ export default function CommandPalette({
                   return (
                     <div key={item.id}>
                       {showGroupHeader && (
-                        <div className="px-3 pb-1 pt-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                        <div className="px-3 pb-1 pt-2 text-[11px] font-semibold text-[var(--text-muted)]">
                           {item.group}
                         </div>
                       )}
@@ -235,10 +238,10 @@ export default function CommandPalette({
                           item.run();
                           onClose();
                         }}
-                        className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-xs transition ${
+                        className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-xs transition-colors ${
                           active
-                            ? "bg-zinc-900 text-white dark:bg-white/[0.11] dark:text-white"
-                            : "text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/[0.04]"
+                            ? "bg-[var(--accent-solid)] text-white"
+                            : "text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-2.5">

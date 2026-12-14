@@ -175,7 +175,7 @@ test("mockBackend đồng bộ với backend mới: Telegram media, reply 409 ow
   assert.equal(conv0.lastMessageDirection, "INBOUND");
   assert.equal(conv0.lastMessage, "[Hình ảnh] Bill chuyển khoản ạ");
 
-  // 2. PATCH expectedLastMessageAt sai -> 409 STALE_CONVERSATION
+  // 2. PATCH expectedLastMessageAt sai -> 409 STALE_CONVERSATION (kể cả khi đóng RESOLVED từ màn hình cũ)
   await assert.rejects(
     () =>
       handle("PATCH", convPath(cid), {
@@ -184,6 +184,28 @@ test("mockBackend đồng bộ với backend mới: Telegram media, reply 409 ow
       }),
     (err) => err.status === 409
   );
+  await assert.rejects(
+    () =>
+      handle("PATCH", convPath(cid), {
+        status: "RESOLVED",
+        expectedLastMessageAt: "2020-01-01T00:00:00.000Z",
+      }),
+    (err) => err.status === 409 && err.body?.conversation?.status === "OPEN"
+  );
+
+  // 2b. assignedAgent hỗ trợ tới 128 ký tự khớp backend và từ chối > 128 ký tự
+  const longAgent = "agent_" + "a".repeat(74);
+  const patchedLong = await handle("PATCH", convPath(cid), { assignedAgent: longAgent });
+  assert.equal(patchedLong.conversation.assignedAgent, longAgent);
+  await assert.rejects(
+    () => handle("PATCH", convPath(cid), { assignedAgent: "b".repeat(129) }),
+    (err) => err.status === 400
+  );
+  await handle("PATCH", convPath(cid), { assignedAgent: "unassigned" });
+
+  // 2c. Route fallback /simulator/webhook/{channel} hoạt động trong mock mode
+  const simRes = await handle("POST", "/simulator/webhook/shopee", simulatorFixture);
+  assert.deepEqual(simRes, { ok: true, status: "QUEUED", channel: "shopee" });
 
   // 3. Reply FAILED giữ nguyên status OPEN và unreadCount = 1
   globalThis.localStorage.setItem("omni_mock_fail_next", "1");
