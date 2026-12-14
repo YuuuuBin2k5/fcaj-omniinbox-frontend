@@ -69,19 +69,20 @@ export default function MessageBubble({
     : "";
 
   function copyContent() {
-    navigator.clipboard?.writeText(msg.content || "");
+    void navigator.clipboard?.writeText(msg.content || "")?.catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 1200);
   }
 
-  // Clean linked corners for grouped message clusters
-  const bubbleCorners = out
-    ? `${isGroupStart ? "rounded-tr-[18px]" : "rounded-tr-[6px]"} ${
-        isGroupEnd ? "rounded-br-[6px]" : "rounded-br-[6px]"
-      } rounded-l-[18px]`
-    : `${isGroupStart ? "rounded-tl-[18px]" : "rounded-tl-[6px]"} ${
-        isGroupEnd ? "rounded-bl-[6px]" : "rounded-bl-[6px]"
-      } rounded-r-[18px]`;
+  // Bo góc liên kết cho cụm tin nhắn cùng người gửi
+  let bubbleCorners;
+  if (out) {
+    const topRight = isGroupStart ? "rounded-tr-[18px]" : "rounded-tr-[6px]";
+    bubbleCorners = `${topRight} rounded-br-[6px] rounded-l-[18px]`;
+  } else {
+    const topLeft = isGroupStart ? "rounded-tl-[18px]" : "rounded-tl-[6px]";
+    bubbleCorners = `${topLeft} rounded-bl-[6px] rounded-r-[18px]`;
+  }
 
   const actionDock = (
     <div className="hidden shrink-0 items-center gap-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 opacity-0 shadow-xs transition-opacity duration-100 [@media(hover:hover)]:flex [@media(hover:hover)]:group-hover:opacity-100 group-focus-within:opacity-100">

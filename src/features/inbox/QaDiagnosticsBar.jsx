@@ -20,7 +20,7 @@ export default function QaDiagnosticsBar({
   const reduced = useReducedMotion();
 
   function copyLatencyCsv() {
-    navigator.clipboard?.writeText(latencyTracker.toCsv());
+    void navigator.clipboard?.writeText(latencyTracker.toCsv())?.catch(() => {});
     setCopiedCsv(true);
     setTimeout(() => setCopiedCsv(false), 1500);
   }

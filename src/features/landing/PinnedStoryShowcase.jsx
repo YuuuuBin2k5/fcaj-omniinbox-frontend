@@ -240,7 +240,7 @@ function ScrubbedStaleCloseScene({ progress }) {
 
       <div className="space-y-3">
         <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3.5 text-[13.5px] text-slate-300">
-          <span className="font-mono text-[12px] text-slate-400">10:12 · </span>
+          <span className="font-mono text-[12px] text-slate-400">10:12 ·</span>{" "}
           Nhân viên mở xem từ trước và bấm Hoàn tất ca trên màn hình cũ.
         </div>
 

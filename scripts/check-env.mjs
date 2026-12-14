@@ -15,6 +15,12 @@ export function parseEnvFile(file) {
   return out;
 }
 
+function trimTrailingSlashes(pathname) {
+  let end = pathname.length;
+  while (end > 0 && pathname.charCodeAt(end - 1) === 47) end -= 1;
+  return pathname.slice(0, end);
+}
+
 export function validateProductionEnv(env) {
   const errors = [];
   const warnings = [];
@@ -43,7 +49,7 @@ export function validateProductionEnv(env) {
       if (
         api.protocol !== "https:" ||
         !api.hostname.endsWith(".cloudfront.net") ||
-        api.pathname.replace(/\/+$/, "") !== "/prod"
+        trimTrailingSlashes(api.pathname) !== "/prod"
       ) {
         errors.push(
           "VITE_REST_API_URL phải là HTTPS CloudFront /prod (https://<distribution>.cloudfront.net/prod), không trỏ thẳng REST origin execute-api"

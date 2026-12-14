@@ -531,7 +531,7 @@ export default function ComposerDock({
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 if (isNoteMode) submitInternalNote();
-                else submitReply();
+                else void submitReply();
               }
             }}
           />

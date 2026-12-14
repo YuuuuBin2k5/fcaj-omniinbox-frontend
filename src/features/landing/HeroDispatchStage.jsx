@@ -325,7 +325,7 @@ export default function HeroDispatchStage({
               lineHeight: 1.07,
             }}
           >
-            Mọi tin nhắn khách hàng,
+            <span>Mọi tin nhắn khách hàng,</span>
             <span className="mt-1.5 block">
               gọn vào{" "}
               <span

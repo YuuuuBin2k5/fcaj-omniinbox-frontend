@@ -261,11 +261,11 @@ function EditorialDeskArtwork({ activeChannel, theme = "light" }) {
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1 text-[12.5px] text-[var(--text-secondary)]">
         <span className="inline-flex items-center gap-2">
           <span className="inline-block h-0.5 w-5 rounded-full bg-emerald-500" />
-          Đường nét liền: Telegram thật hai chiều
+          <span>Đường nét liền: Telegram thật hai chiều</span>
         </span>
         <span className="inline-flex items-center gap-2">
           <span className="inline-block w-5 border-t-2 border-dashed border-[var(--text-muted)]" />
-          Đường nét đứt: Ba kênh mô phỏng kiểm thử
+          <span>Đường nét đứt: Ba kênh mô phỏng kiểm thử</span>
         </span>
       </div>
     </div>

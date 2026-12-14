@@ -458,7 +458,7 @@ export default function QueueSidebar({
             )}
           </div>
         ) : (
-          <ul role="list" className="divide-y divide-[var(--border-subtle)]">
+          <ul className="divide-y divide-[var(--border-subtle)]">
             {visibleList.map((conv) => (
               <ConversationRow
                 key={conv.conversationId}

@@ -56,7 +56,7 @@ export default function ContextInspector({
   }
 
   function copyVal(value, setter) {
-    navigator.clipboard?.writeText(value);
+    void navigator.clipboard?.writeText(value)?.catch(() => {});
     setter(true);
     setTimeout(() => setter(false), 1400);
   }
