@@ -1,6 +1,6 @@
 # OmniInbox Frontend — Agent Portal & Customer Simulator
 
-Giao diện **OmniInbox Agent Portal** và **Omnichannel Customer Simulator** thuộc đồ án **AWS First Cloud Journey (FCAJ)** — hộp thư CSKH hợp nhất theo kiến trúc Serverless Event-Driven trên `ap-southeast-1`.
+Giao diện **OmniInbox Agent Portal** và **Omnichannel Customer Simulator** thuộc đồ án **AWS First Cloud Journey (FCAJ)** — hộp thư CSKH hợp nhất theo kiến trúc Serverless Event-Driven tại **Sydney (`ap-southeast-2`)**, phân phối web & REST API qua Amazon CloudFront + AWS WAF Global (`us-east-1`).
 
 > [!IMPORTANT]
 > **Phân định kênh thật & mô phỏng:**
@@ -33,13 +33,13 @@ Sao chép `.env.example` thành `.env.local` (khi dev cloud) hoặc `.env.produc
 | `VITE_USE_MOCK` | `"true"` (local mock) hoặc `"false"` (AWS thật) | Tự cấu hình |
 | `VITE_REST_API_URL` | `PUBLIC_API_BASE_URL` qua CloudFront + WAF (`https://<CLOUDFRONT_DOMAIN>/prod`) | Duy |
 | `VITE_WS_URL` | WebSocket URL (`wss://.../prod`) | Duy |
-| `VITE_COGNITO_USER_POOL_ID` | Cognito User Pool ID (`ap-southeast-1_...`) | Vi |
+| `VITE_COGNITO_USER_POOL_ID` | Cognito User Pool ID (`ap-southeast-2_...`) | Vi |
 | `VITE_COGNITO_CLIENT_ID` | Cognito App Client ID (`Public client`) | Vi |
 | `VITE_AUTH_HEADER_PREFIX` | Để trống (gửi ID token thẳng) hoặc `Bearer` | Vi / Hoài Nam |
 | `VITE_SIMULATOR_WEBHOOK_AUTH` | `"false"` mặc định theo baseline v3 (public webhook qua CloudFront); chỉ bật `"true"` khi dùng route mở rộng `/simulator/webhook/{channel}` có Cognito | Hoài Nam / Nhật Anh |
 | `VITE_ENABLE_AI` | `"false"` mặc định; chỉ bật `"true"` nếu Go AI ở Ngày 9 | Duy |
 | `VITE_ENABLE_FAULT_UI` | `"false"` mặc định; chỉ bật tạm khi test DLQ | Trung Nam |
-| `VITE_AGENT_LIST` | Danh sách `agentId` khớp claim JWT (UUID-safe `resolveAgentId`) | Vi / Cả nhóm |
+| `VITE_AGENT_LIST` | Danh sách 2 tài khoản demo khớp JWT (`agent.minh@omniinbox.local,agent.lan@omniinbox.local`, UUID-safe `resolveAgentId`) | Vi / Cả nhóm |
 
 ## Build Production & Bàn giao CloudFront
 
@@ -50,7 +50,7 @@ Sao chép `.env.example` thành `.env.local` (khi dev cloud) hoặc `.env.produc
 npm.cmd run build
 ```
 
-Sau khi build thành công, nén thư mục `dist/` bàn giao cho **Duy (Member 4)** tải lên **Amazon S3 (private) + CloudFront (OAC, custom error 403/404 -> `/index.html`)**.
+Sau khi build thành công, nén thư mục `dist/` bàn giao cho **Duy (Member 4)** tải lên **Amazon S3 (private) + CloudFront (OAC; KHÔNG cấu hình global custom error 403/404 -> `/index.html` vì distribution phục vụ chung REST API/webhook, frontend điều hướng bằng hash `#inbox`/`#simulator`)**.
 
 ## Fixtures & Hợp đồng dùng chung
 

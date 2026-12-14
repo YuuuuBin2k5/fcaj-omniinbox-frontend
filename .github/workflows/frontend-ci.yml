@@ -26,5 +26,5 @@ jobs:
           VITE_USE_MOCK: 'false'
           VITE_REST_API_URL: https://d111111abcdef8.cloudfront.net/prod
           VITE_WS_URL: wss://ws.example.invalid/prod
-          VITE_COGNITO_USER_POOL_ID: ap-southeast-1_CiTestPool
+          VITE_COGNITO_USER_POOL_ID: ap-southeast-2_CiTestPool
           VITE_COGNITO_CLIENT_ID: citestclient

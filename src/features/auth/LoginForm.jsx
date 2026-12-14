@@ -374,7 +374,7 @@ export default function LoginForm({ onDone, onClose, asModal = false }) {
           className="inline-flex w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--accent-solid)] py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--accent-solid-hover)] active:scale-[0.98] disabled:opacity-50"
         >
           {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-          <span>{busy ? "Đang xử lý…" : pending ? "Lưu mật khẩu mới" : "Đăng nhập"}</span>
+          <span>{busy ? "Đang xử lý…" : pending ? "Đổi mật khẩu" : "Đăng nhập"}</span>
         </button>
       </div>
 
