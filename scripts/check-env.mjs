@@ -17,7 +17,7 @@ export function parseEnvFile(file) {
 
 function trimTrailingSlashes(pathname) {
   let end = pathname.length;
-  while (end > 0 && pathname.charCodeAt(end - 1) === 47) end -= 1;
+  while (end > 0 && pathname.codePointAt(end - 1) === 47) end -= 1;
   return pathname.slice(0, end);
 }
 

@@ -144,6 +144,9 @@ export default function App() {
     setUnauthorizedHandler(() => {
       setAuthed(false);
       setVisitedSimulator(false);
+      setExternalConversations([]);
+      setExternalSelectConv(null);
+      setInboxHasOpenThread(false);
       setShowLogin(true);
     });
 
@@ -283,6 +286,9 @@ export default function App() {
     logout();
     setAuthed(false);
     setVisitedSimulator(false);
+    setExternalConversations([]);
+    setExternalSelectConv(null);
+    setInboxHasOpenThread(false);
     setShowLogin(false);
   };
 
