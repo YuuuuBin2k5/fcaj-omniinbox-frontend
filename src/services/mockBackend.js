@@ -6,6 +6,7 @@ import { getAgentName } from "./auth.js";
 const KEY = "omni_mock_db";
 const CHANNELS = ["telegram", "shopee", "zalo", "webchat"];
 const STATUSES = ["OPEN", "IN_PROGRESS", "RESOLVED"];
+const REQUEST_ID = /^\d{13}-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 const memStore = new Map();
 function storage() {
@@ -241,10 +242,18 @@ function listMessages(id, q) {
 }
 
 // ---- 4. Cập nhật trạng thái hoặc phụ trách (PATCH /conversations/{id}) ----
-function patchConversation(id, body = {}) {
-  if (!Number.isSafeInteger(body?.expectedVersion) || body.expectedVersion < 0) {
+function validatePreconditions({ expectedVersion, assignedAgent, expectedAssignedAgent }) {
+  if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0 || expectedVersion >= Number.MAX_SAFE_INTEGER) {
     throw new ApiError(400, { error: "Invalid expectedVersion" });
   }
+  if (assignedAgent === undefined && expectedAssignedAgent === undefined) return;
+  if (typeof expectedAssignedAgent !== "string" || !expectedAssignedAgent.trim() || expectedAssignedAgent.length > 128) {
+    throw new ApiError(400, { error: "Invalid expectedAssignedAgent" });
+  }
+}
+
+function patchConversation(id, body = {}) {
+  validatePreconditions(body ?? {});
   const db = load();
   const conv = db.conversations[id];
   if (!conv) throw new ApiError(404, { error: "Conversation not found" });
@@ -266,7 +275,8 @@ function patchConversation(id, body = {}) {
     const n = Number(unreadCount);
     if (!Number.isInteger(n) || n < 0) throw new ApiError(400, { error: "Invalid unreadCount" });
   }
-  if (body.expectedVersion !== conversationVersion(conv)) {
+  const matchesVersion = body.expectedVersion === 0 ? conv.version === undefined : conv.version === body.expectedVersion;
+  if (!matchesVersion) {
     throw new ApiError(409, { error: "STALE_CONVERSATION", conversation: publicConv(conv) });
   }
   if (expectedAssignedAgent !== undefined && conv.assignedAgent !== expectedAssignedAgent) {
@@ -288,7 +298,6 @@ function patchConversation(id, body = {}) {
 }
 
 // ---- 5. Gửi phản hồi nhân viên (POST /messages/reply) ----
-// Đồng bộ tuyệt đối với omni-outbound-sender:
 // - Ownership guard 409 nếu đang thuộc nhân viên khác; pre-claim nếu đang unassigned.
 // - Không chuyển OPEN -> IN_PROGRESS, không xóa unreadCount, không ghi đè lastMessage khi FAILED.
 function reply(body = {}) {
@@ -300,6 +309,9 @@ function reply(body = {}) {
 
   const db = load();
   const { conversationId, content, retryOfMessageId, requestId } = body;
+  if (requestId !== undefined && (typeof requestId !== "string" || !REQUEST_ID.test(requestId))) {
+    throw new ApiError(400, { error: "Invalid requestId" });
+  }
   const conv = db.conversations[conversationId];
   if (!conv) throw new ApiError(404, { error: "Conversation not found" });
 
@@ -308,26 +320,29 @@ function reply(body = {}) {
   if (trimmed.length > 4000) throw new ApiError(400, { error: "Invalid content" });
 
   const agent = getAgentName() || "agent";
-  if (conv.assignedAgent && conv.assignedAgent !== "unassigned" && conv.assignedAgent !== agent) {
-    throw new ApiError(409, {
-      error: "CONVERSATION_ASSIGNED_TO_OTHER",
-      message: `Conversation is assigned to ${conv.assignedAgent}`,
-      conversation: publicConv(conv),
-    });
-  }
-  const claim = !conv.assignedAgent || conv.assignedAgent === "unassigned";
-
   const list = db.messages[conversationId] || (db.messages[conversationId] = []);
   if (!retryOfMessageId && requestId) {
     const reqMsgId = mid(String(requestId).slice(0, 13), `OUT-${requestId}`);
     const existingReq = list.find((m) => m.messageId === reqMsgId);
-    if (existingReq && existingReq.agentId === agent && existingReq.content === trimmed) {
+    if (existingReq) {
+      if (existingReq.agentId !== agent || existingReq.content !== trimmed) {
+        throw new ApiError(409, { error: "Message is already being handled" });
+      }
       return {
         ok: existingReq.status === "SENT",
         message: { ...existingReq },
         conversation: publicConv(conv),
       };
     }
+  }
+
+  const claim = !conv.assignedAgent || conv.assignedAgent === "unassigned";
+  if (!claim && conv.assignedAgent !== agent) {
+    throw new ApiError(409, {
+      error: "CONVERSATION_ASSIGNED_TO_OTHER",
+      message: `Conversation is assigned to ${conv.assignedAgent}`,
+      conversation: publicConv(conv),
+    });
   }
 
   const fail = st.getItem("omni_mock_fail_next") === "1";
@@ -372,9 +387,13 @@ function reply(body = {}) {
     list.push(msg);
   }
 
-  if (claim) conv.assignedAgent = agent;
-  if (claim || status === "SENT") conv.version = conversationVersion(conv) + 1;
+  // Nhận quyền và gửi thành công là hai lần ghi conversation độc lập.
+  if (claim) {
+    conv.assignedAgent = agent;
+    conv.version = conversationVersion(conv) + 1;
+  }
   if (status === "SENT") {
+    conv.version = conversationVersion(conv) + 1;
     if (conv.status === "OPEN") conv.status = "IN_PROGRESS";
     conv.unreadCount = 0;
     if (!retryOfMessageId) {

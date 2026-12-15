@@ -102,12 +102,14 @@ test("check-env.mjs chặn cấu hình Mock/placeholder và cho qua cấu hình 
   assert.ok(leakedSecret.errors.some((e) => e.includes("VITE_ORIGIN_VERIFY_SECRET")));
   assert.ok(leakedSecret.warnings.some((w) => w.includes("VITE_SIMULATOR_WEBHOOK_AUTH")));
 
-  // Chạy trực tiếp CLI check-env.mjs với .env.local hiện tại (VITE_USE_MOCK=true) -> phải exit code 1
+  // Đặt rõ mock để phép thử không phụ thuộc .env.local hay biến build của tiến trình cha.
   const failRun = spawnSync(process.execPath, ["scripts/check-env.mjs"], {
     cwd: process.cwd(),
+    env: { ...process.env, VITE_USE_MOCK: "true" },
     encoding: "utf8",
   });
   assert.equal(failRun.status, 1);
+  assert.match(failRun.stderr, /VITE_USE_MOCK/);
 
   // Chạy CLI với biến production hợp lệ qua env -> phải exit code 0
   const passRun = spawnSync(process.execPath, ["scripts/check-env.mjs"], {

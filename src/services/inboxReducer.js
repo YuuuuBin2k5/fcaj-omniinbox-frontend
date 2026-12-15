@@ -107,6 +107,8 @@ function rememberReply(state, msg) {
 export function canMarkRead(state, conv) {
   if (!conv || !conv.unreadCount) return false;
   const id = conv.conversationId;
+  // Tin đến trễ có thể nằm ngoài trang mới nhất dù preview và số lượng đều khớp.
+  if (state.messagePages?.[id]?.unverifiedUnread) return false;
   if (state.pendingInbound?.[id] || state.syncedVersions?.[id] !== conversationVersion(conv)) return false;
   const messages = state.messages[id];
   const inbound = (messages || []).filter((m) =>
@@ -129,6 +131,7 @@ function withConversations(state, conversations) {
   const previous = new Map(state.conversations.map((c) => [c.conversationId, c]));
   const pendingInbound = { ...state.pendingInbound };
   const earlyInbound = { ...state.earlyInbound };
+  const messagePages = { ...state.messagePages };
   for (const conv of conversations) {
     const id = conv.conversationId;
     if (!state.messages[id]) continue;
@@ -142,9 +145,13 @@ function withConversations(state, conversations) {
     } else if (!conv.unreadCount && (delta || conversationVersion(prev) !== conversationVersion(conv))) {
       delete pendingInbound[id];
       delete earlyInbound[id];
+      // Sau khi được đánh dấu đã đọc, trang cũ không chặn tin realtime tiếp theo.
+      if (messagePages[id]?.unverifiedUnread) {
+        messagePages[id] = { ...messagePages[id], unverifiedUnread: false };
+      }
     }
   }
-  return { ...state, conversations, pendingInbound, earlyInbound };
+  return { ...state, conversations, pendingInbound, earlyInbound, messagePages };
 }
 
 function inboundIds(messages, id) {
@@ -215,14 +222,41 @@ function reconcileInbound(state, id, pending, eligible, ids, version, eventVersi
   return clearPending(next, id);
 }
 
-// Trên contract versioned, một NEW_MESSAGE xác nhận tối đa một ID cho mỗi version.
+// Normalizer đọc lại conversation sau transaction nên nhiều ID có thể cùng version.
+// Đếm ID riêng, giữ khoảng trống version để chờ lịch sử xác nhận.
 function confirmInbound(pending, eligible, eventVersion) {
-  if (!eligible.length || (eventVersion && pending.versions.has(eventVersion))) return pending;
+  if (!eligible.length) return pending;
   const ids = new Set([...pending.ids, ...eligible]);
   if (ids.size === pending.ids.size) return pending;
   const versions = new Set(pending.versions);
   if (eventVersion !== undefined) versions.add(eventVersion);
   return { ...pending, ids, versions };
+}
+
+function mergeHistory(state, { id, list, forVersion, nextToken }) {
+  const next = mergeThread(rememberReply(state, list?.at(-1)), id, list, { forVersion });
+  const conv = next.conversations.find((c) => c.conversationId === id);
+  // GET cũ vẫn bổ sung tin nhưng không được thay con trỏ của lần đồng bộ mới.
+  const stale = forVersion !== conversationVersion(conv);
+  if (stale && state.messagePages?.[id]) return next;
+  const unverifiedUnread = Boolean(conv?.unreadCount && (nextToken || stale));
+  const page = { cursor: { nextToken, forVersion }, unverifiedUnread };
+  return { ...next, messagePages: { ...next.messagePages, [id]: page } };
+}
+
+function mergeOlder(state, { id, list, cursor, nextToken }) {
+  // Refresh thay con trỏ dù token lặp lại. Chỉ đổi trạng thái đã đọc thì giữ con trỏ.
+  const page = state.messagePages?.[id];
+  if (cursor && cursor !== page?.cursor) return state;
+  if (!cursor?.nextToken) return mergeThread(state, id, list);
+  const conv = state.conversations.find((c) => c.conversationId === id);
+  const current = cursor.forVersion === conversationVersion(conv);
+  // Chỉ bổ sung bằng chứng cho đợt unread đang chờ, tránh coi tin cũ là tin đến sớm.
+  const forVersion = current && state.pendingInbound?.[id] ? cursor.forVersion : undefined;
+  const next = mergeThread(state, id, list, { forVersion });
+  const complete = !nextToken && current;
+  const advanced = { cursor: { ...cursor, nextToken }, unverifiedUnread: page.unverifiedUnread && !complete };
+  return { ...next, messagePages: { ...next.messagePages, [id]: advanced } };
 }
 
 function clearPending(state, id) {
@@ -276,15 +310,9 @@ export function reducer(state, action) {
       }
       return { ...state, messages: { ...state.messages, [action.id]: [] } };
     case "messages":
-      return mergeThread(rememberReply(state, action.list?.at(-1)), action.id, action.list, { forVersion: action.forVersion });
+      return mergeHistory(state, action);
     case "olderMessages":
-      return {
-        ...state,
-        messages: {
-          ...state.messages,
-          [action.id]: mergeMessageList(state.messages[action.id] || [], action.list),
-        },
-      };
+      return mergeOlder(state, action);
     case "conversation": {
       const conversations = upsertConversation(state.conversations, action.conversation);
       const next = withConversations(state, conversations);

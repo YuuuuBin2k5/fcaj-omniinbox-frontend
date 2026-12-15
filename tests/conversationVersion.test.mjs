@@ -99,6 +99,90 @@ const late5 = { ...old, messageId: "MSG#50#5", createdAt: "2026-01-01T00:05:00.0
 const late6 = { ...old, messageId: "MSG#60#6", createdAt: "2026-01-01T00:06:00.000Z" };
 const meta = (s, conversation) => reducer(s, { type: "conversation", conversation });
 
+test("HN-19: distinct inbound IDs can share a WS snapshot, then one current GET confirms both", () => {
+  for (const [first, second] of [[late5, late6], [late6, late5]]) {
+    const partial = inbound(state, v6, first);
+    const both = inbound(inbound(partial, v6, first), v6, second);
+    assert.equal(both.messages[id].length, 3);
+    assert.equal(ready(both), false);
+    assert.equal(ready(history(both, 5, [first, second, old])), false);
+    assert.equal(ready(history(both, 6, [old])), false);
+    assert.equal(ready(history(both, 6, [first, second, old])), true);
+    assert.equal(ready(history(partial, 6, [first, first, old])), false);
+  }
+});
+
+const firstPage = (s, forVersion, nextToken) => reducer(s, {
+  type: "messages", id, forVersion, nextToken,
+  list: Array.from({ length: 50 }, (_, i) => ({ ...old, messageId: "MSG#100#" + i })),
+});
+const older = (s, page, list, nextToken = null) => reducer(s, {
+  type: "olderMessages", id, cursor: page.cursor, list, nextToken,
+});
+
+test("HN-19: first open cannot clear a late inbound hidden beyond the first 50 messages", () => {
+  const start = reducer({ conversations: [v5], messages: {} }, { type: "openConversation", id });
+  const first = firstPage(start, 5, "page2");
+  assert.equal(ready(first), false);
+  const second = older(first, first.messagePages[id], [late6], "page3");
+  assert.equal(ready(second), false);
+  const end = older(second, second.messagePages[id], [late5]);
+  assert.equal(ready(end), true);
+  assert.equal(ready(firstPage(start, 5, null)), true);
+});
+
+test("HN-19: an old cursor or stale GET cannot complete a refreshed page chain", () => {
+  const first = firstPage({ conversations: [v5], messages: {} }, 5, "page2");
+  const refreshed = firstPage(first, 5, "page2");
+  const stale = history(refreshed, 4, [old]);
+  assert.equal(ready(stale), false);
+  assert.equal(ready(older(stale, first.messagePages[id], [late5])), false);
+  assert.equal(ready(older(stale, refreshed.messagePages[id], [late5])), true);
+});
+
+test("HN-19: a read update does not discard a page already being fetched", () => {
+  const first = firstPage({ conversations: [v5], messages: {} }, 5, "page2");
+  const read = meta(first, { ...current, version: 6 });
+  const loaded = older(read, first.messagePages[id], [late5]);
+  assert.equal(loaded.messages[id].length, 51);
+  assert.equal(loaded.conversations[0].unreadCount, 0);
+  assert.equal(loaded.messagePages[id].unverifiedUnread, false);
+  assert.equal(ready(inbound(loaded, { ...v5, version: 7 }, late6)), true);
+});
+
+test("HN-19: a new WS event cannot certify missing unread from a previous page", () => {
+  const first = firstPage({ conversations: [v5], messages: {} }, 5, "page2");
+  const changed = inbound(first, v6, late6);
+  assert.equal(ready(changed), false);
+  assert.equal(ready(older(changed, first.messagePages[id], [late5])), false);
+  assert.equal(ready(history(changed, 6, [late5, late6, old])), true);
+});
+
+test("HN-19: known read baseline allows a fresh WS message even with older pages", () => {
+  const first = firstPage({ conversations: [current], messages: {} }, 4, "page2");
+  const next = inbound(first, v5, late5);
+  assert.equal(ready(next), true);
+  assert.equal(next.messagePages[id].cursor.nextToken, "page2");
+  const partial = firstPage({ conversations: [v5], messages: {} }, 5, "page2");
+  const read = meta(partial, { ...current, version: 6 });
+  assert.equal(ready(inbound(read, { ...v5, version: 7 }, late6)), true);
+});
+
+test("HN-19: when only metadata arrives, the matching last page can supply the missing ID", () => {
+  const loaded = firstPage({ conversations: [current], messages: {} }, 4, null);
+  const waiting = firstPage(meta(loaded, v5), 5, "page2");
+  assert.equal(ready(waiting), false);
+  assert.equal(ready(older(waiting, waiting.messagePages[id], [])), false);
+  assert.equal(ready(older(waiting, waiting.messagePages[id], [late5])), true);
+});
+
+test("HN-19: stale first page after an inbound cannot certify earlier unread", () => {
+  const opening = reducer({ conversations: [v5], messages: {} }, { type: "openConversation", id });
+  const next = inbound(opening, v6, late6);
+  assert.equal(ready(history(next, 5, [old])), false);
+  assert.equal(ready(history(next, 6, [late5, late6, old])), true);
+});
+
 test("HN-19: unknown v3 message cannot satisfy a pending v5 read after REST", () => {
   const waiting = history(meta(state, v5), 5, [old]);
   const stale = inbound(waiting, { ...current, version: 3 }, { ...old, messageId: "MSG#30#3" });
@@ -193,13 +277,34 @@ test("HN-19: legacy starts at 0 and invalid expectedVersion returns 400 without 
   delete db.conversations[id].version;
   store.set("omni_mock_db", JSON.stringify(db));
   assert.equal((await latest()).version, 0);
-  for (const expectedVersion of [undefined, null, true, "", "0", -1, 1.2, NaN]) {
+  for (const expectedVersion of [undefined, null, true, "", "0", -1, 1.2, NaN, Number.MAX_SAFE_INTEGER]) {
     await assert.rejects(patch({ status: "IN_PROGRESS", expectedVersion }), { status: 400 });
   }
   assert.equal((await latest()).status, "OPEN");
   const { conversation } = await patch({ status: "IN_PROGRESS", expectedVersion: 0 });
   assert.equal(conversation.version, 1);
   assert.equal(conversation.status, "IN_PROGRESS");
+});
+
+test("HN-19: invalid assignment preconditions fail before mutation or conflict checks", async () => {
+  resetMock();
+  await telegram();
+  const snapshot = await latest();
+  for (const expectedAssignedAgent of [undefined, null, 1, "", "  ", "a".repeat(129)]) {
+    await assert.rejects(patch({ assignedAgent: "agent", expectedAssignedAgent, expectedVersion: 1 }),
+      { status: 400 });
+  }
+  assert.deepEqual(await latest(), snapshot);
+});
+
+test("HN-19: stored zero is not the same as a legacy item without version", async () => {
+  resetMock();
+  await telegram();
+  const db = JSON.parse(store.get("omni_mock_db"));
+  db.conversations[id].version = 0;
+  store.set("omni_mock_db", JSON.stringify(db));
+  await assert.rejects(patch({ status: "RESOLVED", expectedVersion: 0 }), { status: 409 });
+  assert.equal((await latest()).status, "OPEN");
 });
 
 test("HN-19: only one concurrent PATCH wins, conflicts return the latest state without events", async (t) => {
@@ -237,7 +342,7 @@ test("HN-19: late inbound increments version and unread only, duplicates do noth
   resetMock();
   await telegram();
   const { conversation } = await patch({
-    assignedAgent: "minh", status: "RESOLVED", unreadCount: 0, expectedVersion: 1,
+    assignedAgent: "minh", expectedAssignedAgent: "unassigned", status: "RESOLVED", unreadCount: 0, expectedVersion: 1,
   });
   await telegram(9, 1699999999);
   await telegram(9, 1699999999);
@@ -252,14 +357,24 @@ test("HN-19: late inbound increments version and unread only, duplicates do noth
   assert.equal(reopened.assignedAgent, "minh");
 });
 
-test("HN-19: a successful outbound increments once even when the same requestId is replayed", async () => {
+test("HN-19: claim and delivery each increment once, replay does not increment", async () => {
   resetMock();
   await telegram();
-  const body = { conversationId: id, content: "reply", requestId: "1700000001000-test" };
+  const body = { conversationId: id, content: "reply", requestId: "1700000001000-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee" };
+  await assert.rejects(handle("POST", "/messages/reply", { ...body, requestId: "invalid" }), { status: 400 });
+  assert.equal((await latest()).version, 1);
   const sent = await handle("POST", "/messages/reply", body);
-  assert.equal(sent.conversation.version, 2);
+  assert.equal(sent.conversation.version, 3);
   const replay = await handle("POST", "/messages/reply", body);
   assert.equal(replay.message.messageId, sent.message.messageId);
   assert.deepEqual(replay.conversation, sent.conversation);
   assert.deepEqual(await latest(), sent.conversation);
+  const { conversation } = await patch({
+    expectedVersion: 3, expectedAssignedAgent: sent.conversation.assignedAgent, assignedAgent: "unassigned",
+  });
+  const repeated = await handle("POST", "/messages/reply", body);
+  assert.deepEqual(repeated.conversation, conversation);
+  await assert.rejects(handle("POST", "/messages/reply", { ...body, content: "different" }), { status: 409 });
+  assert.deepEqual(await latest(), conversation);
+  assert.equal((await handle("GET", path + "/messages")).messages.length, 2);
 });
