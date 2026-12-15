@@ -198,6 +198,31 @@ export function useInbox(active = true) {
   const selectedConv = state.conversations.find((c) => c.conversationId === selectedId);
   const readReady = canMarkRead(state, selectedConv);
   const loadingThread = loadingMessagesByConv[selectedId];
+  const waitingForInbound = Boolean(state.pendingInbound?.[selectedId]);
+  const selectedVersion = conversationVersion(selectedConv);
+
+  // Cho WS một khoảng ngắn để tự lấp khoảng trống. Nếu vẫn thiếu, đọc lại
+  // lịch sử một lần cho phiên bản đang mở. Không phát lại PATCH khi gặp 409.
+  useEffect(() => {
+    if (!active || !selectedId || loadingThread || !waitingForInbound) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const result = await api.listMessages(selectedId, { limit: 50 });
+        if (cancelled || selectedRef.current !== selectedId) return;
+        dispatch({
+          type: "messages", id: selectedId, list: result.messages || [], forVersion: selectedVersion,
+        });
+      } catch (error) {
+        if (!cancelled) setNotice(error.message);
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [active, selectedId, selectedVersion, loadingThread, waitingForInbound]);
+
   useEffect(() => {
     if (!active || !selectedConv || loadingThread || !readReady) return;
     const markVisible = () => clearUnread(selectedConv, { checkVisibility: true });
@@ -281,10 +306,12 @@ export function useInbox(active = true) {
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) {
           if (e.body?.conversation) {
-            dispatch({ type: "conversation", conversation: e.body.conversation });
+            const current = e.body.conversation;
+            if (selectedRef.current === cid) lastReadAttempt.current = readKey(current);
+            dispatch({ type: "conversation", conversation: current });
             try {
               const m = await api.listMessages(cid, { limit: 50 });
-              dispatch({ type: "messages", id: cid, list: m.messages || [] });
+              dispatch({ type: "messages", id: cid, list: m.messages || [], forVersion: conversationVersion(current) });
               setMsgToken((p) => ({ ...p, [cid]: m.nextToken ?? null }));
             } catch {
               // Bỏ qua lỗi đồng bộ tin nhắn phụ khi vừa gặp xung đột 409
