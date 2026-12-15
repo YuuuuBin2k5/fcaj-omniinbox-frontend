@@ -2,13 +2,25 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import * as api from "../services/apiClient.js";
 import { getAgentName, USE_MOCK } from "../services/auth.js";
 import { recordedReply, reconcileReplies } from "../services/reply.js";
-import { reducer } from "../services/inboxReducer.js";
+import { canMarkRead, conversationVersion, reducer } from "../services/inboxReducer.js";
 import { ApiError, isNetworkOrTimeoutError } from "../services/errors.js";
 import { latencyTracker } from "../services/latencyTracker.js";
 import { formatAgentShort } from "../services/uiFormat.js";
 
 const initial = { conversations: [], messages: {} };
 const REQUEST_ID_TTL_MS = 60_000;
+
+// Khóa theo phiên bản lúc người dùng thao tác, kể cả khi bấm Hoàn tác.
+function patchConversation(conv, changes) {
+  return api.patchConversation(conv.conversationId, {
+    ...changes,
+    expectedVersion: conversationVersion(conv),
+  });
+}
+
+function readKey(conv) {
+  return JSON.stringify([conv.conversationId, conversationVersion(conv), conv.lastMessageAt]);
+}
 
 export function useInbox(active = true) {
   const [listError, setListError] = useState(false);
@@ -31,6 +43,7 @@ export function useInbox(active = true) {
 
   const sendRequests = useRef(new Map());
   const refreshSequence = useRef(0);
+  const lastReadAttempt = useRef(null);
   const selectedRef = useRef(null);
   selectedRef.current = selectedId;
   const messagesRef = useRef(state.messages);
@@ -64,18 +77,26 @@ export function useInbox(active = true) {
     if (checkVisibility && typeof document !== "undefined" && document.visibilityState !== "visible") {
       return;
     }
-    api
-      .patchConversation(conv.conversationId, {
-        unreadCount: 0,
-        expectedLastMessageAt: conv.lastMessageAt,
-      })
+    const attempt = readKey(conv);
+    if (lastReadAttempt.current === attempt) return;
+    lastReadAttempt.current = attempt;
+    patchConversation(conv, {
+      unreadCount: 0,
+      expectedLastMessageAt: conv.lastMessageAt,
+    })
       .then((r) => {
         if (r?.conversation) dispatch({ type: "conversation", conversation: r.conversation });
       })
       .catch((err) => {
-        if (err instanceof ApiError && err.status === 409 && err.body?.conversation) {
-          dispatch({ type: "conversation", conversation: err.body.conversation });
+        if (err instanceof ApiError && err.status === 409) {
+          const current = err.body?.conversation;
+          if (current) {
+            if (lastReadAttempt.current === attempt) lastReadAttempt.current = readKey(current);
+            dispatch({ type: "conversation", conversation: current });
+          }
+          return;
         }
+        if (lastReadAttempt.current === attempt) lastReadAttempt.current = null;
       });
   }, []);
 
@@ -101,9 +122,13 @@ export function useInbox(active = true) {
       const sid = selectedRef.current;
       checkReplies((r.conversations || []).filter((c) => c.conversationId !== sid), sequence);
       if (sid) {
+        const snapshot = r.conversations?.find((c) => c.conversationId === sid);
         const m = await api.listMessages(sid, { limit: 50 });
         if (sequence !== refreshSequence.current) return;
-        dispatch({ type: "messages", id: sid, list: m.messages || [] });
+        dispatch({
+          type: "messages", id: sid, list: m.messages || [],
+          forVersion: snapshot && conversationVersion(snapshot),
+        });
         setMsgToken((p) => ({ ...p, [sid]: m.nextToken ?? null }));
       }
     } catch (error) {
@@ -118,11 +143,17 @@ export function useInbox(active = true) {
       if (!conv) return;
       const nextUnread = Number(conv.unreadCount) > 0 ? 0 : 1;
       try {
-        const r = await api.patchConversation(conv.conversationId, {
+        const r = await patchConversation(conv, {
           unreadCount: nextUnread,
           expectedLastMessageAt: conv.lastMessageAt,
         });
-        if (r?.conversation) dispatch({ type: "conversation", conversation: r.conversation });
+        if (r?.conversation) {
+          // Không tự xóa dấu chưa đọc thủ công khi WS kết nối lại.
+          if (nextUnread && selectedRef.current === conv.conversationId) {
+            lastReadAttempt.current = readKey(r.conversation);
+          }
+          dispatch({ type: "conversation", conversation: r.conversation, manualUnread: nextUnread > 0 });
+        }
         showToast({
           tone: "info",
           text: nextUnread > 0 ? "Đã đánh dấu chưa đọc" : "Đã đánh dấu đã đọc",
@@ -130,6 +161,7 @@ export function useInbox(active = true) {
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) {
           if (e.body?.conversation) {
+            if (selectedRef.current === conv.conversationId) lastReadAttempt.current = readKey(e.body.conversation);
             dispatch({ type: "conversation", conversation: e.body.conversation });
           } else {
             await refresh();
@@ -163,19 +195,16 @@ export function useInbox(active = true) {
     };
   }, [refresh]);
 
-  const selectedConv = useRef(null);
-  selectedConv.current = state.conversations.find((c) => c.conversationId === selectedId);
-  const latestMessage = state.messages[selectedId]?.at(-1);
-  const latestMessageId = latestMessage?.messageId;
-  const behind = Date.parse(latestMessage?.createdAt) < Date.parse(selectedConv.current?.lastMessageAt);
+  const selectedConv = state.conversations.find((c) => c.conversationId === selectedId);
+  const readReady = canMarkRead(state, selectedConv);
   const loadingThread = loadingMessagesByConv[selectedId];
   useEffect(() => {
-    if (!active || !selectedId || loadingThread || behind || !latestMessageId) return;
-    const markVisible = () => clearUnread(selectedConv.current, { checkVisibility: true });
+    if (!active || !selectedConv || loadingThread || !readReady) return;
+    const markVisible = () => clearUnread(selectedConv, { checkVisibility: true });
     markVisible();
     document.addEventListener("visibilitychange", markVisible);
     return () => document.removeEventListener("visibilitychange", markVisible);
-  }, [active, selectedId, loadingThread, behind, latestMessageId, clearUnread]);
+  }, [active, selectedConv, loadingThread, readReady, clearUnread]);
 
   const loadMore = useCallback(async () => {
     if (!nextToken) return;
@@ -195,6 +224,7 @@ export function useInbox(active = true) {
       }
       const cid = conv.conversationId;
       setSelectedId(cid);
+      lastReadAttempt.current = null;
       dispatch({ type: "openConversation", id: cid });
       const needsSkeleton = !messagesRef.current[cid]?.length;
       if (needsSkeleton) {
@@ -202,7 +232,9 @@ export function useInbox(active = true) {
       }
       try {
         const m = await api.listMessages(cid, { limit: 50 });
-        dispatch({ type: "messages", id: cid, list: m.messages || [] });
+        dispatch({
+          type: "messages", id: cid, list: m.messages || [], forVersion: conversationVersion(conv),
+        });
         setMsgToken((p) => ({ ...p, [cid]: m.nextToken ?? null }));
       } catch (e) {
         setNotice(e.message);
@@ -234,7 +266,7 @@ export function useInbox(active = true) {
           status === "RESOLVED" && conv.lastMessageAt
             ? { status, expectedLastMessageAt: conv.lastMessageAt }
             : { status };
-        const r = await api.patchConversation(cid, payload);
+        const r = await patchConversation(conv, payload);
         dispatch({ type: "conversation", conversation: r.conversation });
         if (status === "RESOLVED" && prevStatus !== "RESOLVED") {
           showToast({
@@ -261,7 +293,7 @@ export function useInbox(active = true) {
             refresh().catch(() => {});
           }
           setNotice(
-            "Không thể hoàn tất (409): Khách vừa nhắn tin mới. Hội thoại đã được cập nhật, vui lòng kiểm tra trước khi đóng."
+            "Không thể đổi trạng thái (409). Hội thoại đã thay đổi, vui lòng kiểm tra lại."
           );
         } else {
           setNotice(e.message);
@@ -278,7 +310,7 @@ export function useInbox(active = true) {
       const cid = conv.conversationId;
       setAssigningByConv((p) => ({ ...p, [cid]: true }));
       try {
-        const r = await api.patchConversation(cid, {
+        const r = await patchConversation(conv, {
           assignedAgent: agent,
           expectedAssignedAgent: conv.assignedAgent,
         });
@@ -299,10 +331,11 @@ export function useInbox(active = true) {
           } else {
             refresh().catch(() => {});
           }
+          const owner = cur?.assignedAgent;
           setNotice(
-            `Xung đột phân công (409): Hội thoại đã được ${
-              cur?.assignedAgent || "người khác"
-            } nhận trước. Danh sách đã cập nhật.`
+            owner && owner !== "unassigned"
+              ? `Xung đột phân công (409). ${owner} đang phụ trách hội thoại.`
+              : "Xung đột phân công (409). Hội thoại đã thay đổi, vui lòng kiểm tra lại."
           );
         } else {
           setNotice(e.message);

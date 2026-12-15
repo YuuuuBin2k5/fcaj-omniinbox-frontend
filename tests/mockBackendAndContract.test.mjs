@@ -74,7 +74,9 @@ test("Idempotency Telegram kèm chat.id, Simulator kèm customerId, Reopen RESOL
   assert.equal(msgRes.nextToken, null);
 
   // 3. Phân công & xung đột 409
+  const tg = convRes.conversations.find((c) => c.conversationId === tgCid);
   const p1 = await handle("PATCH", convPath(tgCid), {
+    expectedVersion: tg.version,
     assignedAgent: "agent.minh@omniinbox.local",
     expectedAssignedAgent: "unassigned",
   });
@@ -83,6 +85,7 @@ test("Idempotency Telegram kèm chat.id, Simulator kèm customerId, Reopen RESOL
   await assert.rejects(
     () =>
       handle("PATCH", convPath(tgCid), {
+        expectedVersion: p1.conversation.version,
         assignedAgent: "agent.lan@omniinbox.local",
         expectedAssignedAgent: "unassigned",
       }),
@@ -90,7 +93,7 @@ test("Idempotency Telegram kèm chat.id, Simulator kèm customerId, Reopen RESOL
   );
 
   // 4. Đổi RESOLVED rồi khách nhắn lại -> tự mở OPEN và giữ nguyên assignedAgent
-  await handle("PATCH", convPath(tgCid), { status: "RESOLVED" });
+  await handle("PATCH", convPath(tgCid), { status: "RESOLVED", expectedVersion: p1.conversation.version });
   const followUp = structuredClone(telegramFixture);
   followUp.message.message_id = 998878;
   followUp.message.date = 1732264260;
@@ -179,6 +182,7 @@ test("mockBackend đồng bộ với backend mới: Telegram media, reply 409 ow
   await assert.rejects(
     () =>
       handle("PATCH", convPath(cid), {
+        expectedVersion: conv0.version,
         unreadCount: 0,
         expectedLastMessageAt: "2020-01-01T00:00:00.000Z",
       }),
@@ -187,6 +191,7 @@ test("mockBackend đồng bộ với backend mới: Telegram media, reply 409 ow
   await assert.rejects(
     () =>
       handle("PATCH", convPath(cid), {
+        expectedVersion: conv0.version,
         status: "RESOLVED",
         expectedLastMessageAt: "2020-01-01T00:00:00.000Z",
       }),
@@ -195,13 +200,13 @@ test("mockBackend đồng bộ với backend mới: Telegram media, reply 409 ow
 
   // 2b. assignedAgent hỗ trợ tới 128 ký tự khớp backend và từ chối > 128 ký tự
   const longAgent = "agent_" + "a".repeat(74);
-  const patchedLong = await handle("PATCH", convPath(cid), { assignedAgent: longAgent });
+  const patchedLong = await handle("PATCH", convPath(cid), { expectedVersion: conv0.version, assignedAgent: longAgent });
   assert.equal(patchedLong.conversation.assignedAgent, longAgent);
   await assert.rejects(
-    () => handle("PATCH", convPath(cid), { assignedAgent: "b".repeat(129) }),
+    () => handle("PATCH", convPath(cid), { expectedVersion: patchedLong.conversation.version, assignedAgent: "b".repeat(129) }),
     (err) => err.status === 400
   );
-  await handle("PATCH", convPath(cid), { assignedAgent: "unassigned" });
+  await handle("PATCH", convPath(cid), { expectedVersion: patchedLong.conversation.version, assignedAgent: "unassigned" });
 
   // 2c. Route fallback /simulator/webhook/{channel} hoạt động trong mock mode
   const simRes = await handle("POST", "/simulator/webhook/shopee", simulatorFixture);
@@ -223,7 +228,7 @@ test("mockBackend đồng bộ với backend mới: Telegram media, reply 409 ow
   assert.equal(r2.conversation.status, "IN_PROGRESS");
 
   // 5. Hội thoại đã được gán cho Minh -> agent hiện tại gọi /messages/reply phải nhận 409 CONVERSATION_ASSIGNED_TO_OTHER
-  await handle("PATCH", convPath(cid), { assignedAgent: "agent.minh@omniinbox.local" });
+  await handle("PATCH", convPath(cid), { expectedVersion: r2.conversation.version, assignedAgent: "agent.minh@omniinbox.local" });
   await assert.rejects(
     () => handle("POST", "/messages/reply", { conversationId: cid, content: "Nhân viên khác gửi đè" }),
     (err) => err.status === 409 && err.body?.error === "CONVERSATION_ASSIGNED_TO_OTHER"

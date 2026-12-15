@@ -1,5 +1,9 @@
 // Pure reducer: không I/O, không mất tin WS mới khi REST trả chậm, không để sự kiện cũ đè mới.
 
+export function conversationVersion(conv) {
+  return Number.isSafeInteger(conv?.version) && conv.version >= 0 ? conv.version : 0;
+}
+
 export function sortConversations(list) {
   return [...list].sort((a, b) => (b.lastMessageAt || "").localeCompare(a.lastMessageAt || ""));
 }
@@ -22,6 +26,9 @@ export function upsertConversation(list, conv) {
   if (idx < 0) return sortConversations([conv, ...list]);
 
   const prev = list[idx];
+  const version = conversationVersion(conv);
+  const previousVersion = conversationVersion(prev);
+  if (version < previousVersion) return list;
   const incomingIsOlder =
     prev.lastMessageAt && conv.lastMessageAt && conv.lastMessageAt < prev.lastMessageAt;
 
@@ -31,7 +38,8 @@ export function upsertConversation(list, conv) {
     ? {
         ...prev,
         ...conv,
-        unreadCount: prev.unreadCount,
+        unreadCount: version > previousVersion ? conv.unreadCount ?? prev.unreadCount : prev.unreadCount,
+        lastMessageId: prev.lastMessageId,
         lastMessage: prev.lastMessage,
         lastMessageAt: prev.lastMessageAt,
         lastMessageDirection: prev.lastMessageDirection,
@@ -94,22 +102,80 @@ function rememberReply(state, msg) {
   return { ...state, conversations };
 }
 
+// Chỉ lịch sử đã tải hoặc NEW_MESSAGE có tin đi kèm mới xác nhận dữ liệu đã đồng bộ.
+// Không dùng riêng lastMessageAt vì tin đến trễ vẫn làm tăng unreadCount và version.
+export function canMarkRead(state, conv) {
+  if (!conv || !conv.unreadCount) return false;
+  const id = conv.conversationId;
+  if (state.pendingInbound?.[id] || state.syncedVersions?.[id] !== conversationVersion(conv)) return false;
+  const messages = state.messages[id];
+  const inbound = (messages || []).filter((m) =>
+    m.conversationId === conv.conversationId && m.messageId && m.direction === "INBOUND"
+  );
+  if (inbound.length < conv.unreadCount) return false;
+  if (conv.lastMessageId && conv.lastMessageDirection !== "OUTBOUND") {
+    return inbound.some((m) => m.messageId === conv.lastMessageId);
+  }
+  const expectedAt = conv.lastMessageDirection === "OUTBOUND"
+    ? conv.lastInboundAt
+    : conv.lastMessageAt;
+  return Boolean(expectedAt) && inbound.some((m) => m.createdAt === expectedAt);
+}
+
+// Khi số chưa đọc tăng trên hội thoại đã mở, các tin cũ trong cache không
+// thể chứng minh đã nhận đủ tin mới. Theo dõi số ID inbound còn thiếu.
+function withConversations(state, conversations) {
+  if (conversations === state.conversations) return state;
+  const previous = new Map(state.conversations.map((c) => [c.conversationId, c]));
+  const pendingInbound = { ...state.pendingInbound };
+  for (const conv of conversations) {
+    const id = conv.conversationId;
+    if (!state.messages[id]) continue;
+    const prev = previous.get(id);
+    const delta = (conv.unreadCount || 0) - (prev?.unreadCount || 0);
+    if (delta > 0) pendingInbound[id] = (pendingInbound[id] || 0) + delta;
+    if (delta < 0) pendingInbound[id] = Math.min(pendingInbound[id] || 0, conv.unreadCount || 0);
+  }
+  return { ...state, conversations, pendingInbound };
+}
+
+function mergeThread(state, id, incoming, forVersion) {
+  const cached = state.messages[id] || [];
+  const merged = mergeMessageList(cached, incoming);
+  const next = { ...state, messages: { ...state.messages, [id]: merged } };
+  const missing = state.pendingInbound?.[id] || 0;
+  if (missing) {
+    const known = new Set(cached.map((m) => m.messageId));
+    const added = merged.filter((m) =>
+      m.direction === "INBOUND" && m.conversationId === id && !known.has(m.messageId)
+    ).length;
+    next.pendingInbound = { ...state.pendingInbound, [id]: Math.max(0, missing - added) };
+  }
+  const conv = state.conversations.find((c) => c.conversationId === id);
+  if (conv && forVersion === conversationVersion(conv)) {
+    next.syncedVersions = { ...state.syncedVersions, [id]: forVersion };
+  }
+  return next;
+}
+
 export function applyEvent(state, evt) {
   if (!evt) return state;
   const convId = evt.conversation?.conversationId || evt.message?.conversationId;
   let next = evt.conversation
-    ? { ...state, conversations: upsertConversation(state.conversations, evt.conversation) }
+    ? withConversations(state, upsertConversation(state.conversations, evt.conversation))
     : state;
 
   if ((evt.event === "NEW_MESSAGE" || evt.event === "OUTBOUND_MESSAGE") && evt.message && convId) {
-    next = rememberReply(next, evt.message);
-    const cur = next.messages[convId];
-    // Chỉ merge khi lịch sử của hội thoại này đã được nạp (hoặc khởi tạo nếu đang mở)
-    if (cur) {
-      next = {
-        ...next,
-        messages: { ...next.messages, [convId]: mergeMessage(cur, evt.message) },
-      };
+    const prev = state.conversations.find((c) => c.conversationId === convId);
+    const version = conversationVersion(evt.conversation);
+    const stale = version < conversationVersion(prev);
+    if (!stale) next = rememberReply(next, evt.message);
+    // Chỉ nạp tin cho hội thoại đã mở. Version cũ vẫn có thể mang một messageId mới.
+    if (next.messages[convId]) {
+      const confirmsRead = evt.event === "NEW_MESSAGE" && evt.message.direction === "INBOUND" &&
+        evt.message.conversationId === convId && evt.message.messageId &&
+        evt.conversation && !stale && version <= conversationVersion(prev) + 1;
+      next = mergeThread(next, convId, [evt.message], confirmsRead ? version : undefined);
     }
   }
   return next;
@@ -118,25 +184,26 @@ export function applyEvent(state, evt) {
 export function reducer(state, action) {
   switch (action.type) {
     case "conversations":
-      return { ...state, conversations: mergeConversationList(state.conversations, action.list) };
-    case "replaceConversations":
-      return { ...state, conversations: sortConversations(action.list || []) };
     case "moreConversations":
-      return { ...state, conversations: mergeConversationList(state.conversations, action.list) };
+      return withConversations(state, mergeConversationList(state.conversations, action.list));
+    case "replaceConversations": {
+      const ids = new Set((action.list || []).map((c) => c.conversationId));
+      const retained = state.conversations.filter((c) => ids.has(c.conversationId));
+      return withConversations(state, mergeConversationList(retained, action.list));
+    }
     case "replySummary":
       return rememberReply(state, action.message);
     case "openConversation":
       // Đón sự kiện realtime trong khi chờ tải lịch sử lần đầu.
-      if (state.messages[action.id]) return state;
+      if (state.messages[action.id]) {
+        if (state.syncedVersions?.[action.id] === undefined) return state;
+        const syncedVersions = { ...state.syncedVersions };
+        delete syncedVersions[action.id];
+        return { ...state, syncedVersions };
+      }
       return { ...state, messages: { ...state.messages, [action.id]: [] } };
     case "messages":
-      return {
-        ...rememberReply(state, action.list?.at(-1)),
-        messages: {
-          ...state.messages,
-          [action.id]: mergeMessageList(state.messages[action.id] || [], action.list),
-        },
-      };
+      return mergeThread(rememberReply(state, action.list?.at(-1)), action.id, action.list, action.forVersion);
     case "olderMessages":
       return {
         ...state,
@@ -145,8 +212,13 @@ export function reducer(state, action) {
           [action.id]: mergeMessageList(state.messages[action.id] || [], action.list),
         },
       };
-    case "conversation":
-      return { ...state, conversations: upsertConversation(state.conversations, action.conversation) };
+    case "conversation": {
+      const conversations = upsertConversation(state.conversations, action.conversation);
+      const next = withConversations(state, conversations);
+      // PATCH đánh dấu chưa đọc thủ công không tạo tin mới, kể cả khi WS tới trước REST.
+      if (!action.manualUnread || next === state) return next;
+      return { ...next, pendingInbound: { ...next.pendingInbound, [action.conversation.conversationId]: 0 } };
+    }
     case "event":
       return applyEvent(state, action.evt);
     case "reset":

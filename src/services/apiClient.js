@@ -148,7 +148,7 @@ export function connectRealtime({
       }
       if (!evt || !EVENTS.has(evt.event)) return;
       if (evt.message) {
-        const k = JSON.stringify([evt.event, evt.message.conversationId, evt.message.messageId, evt.message.status]);
+        const k = JSON.stringify([evt.event, evt.message.conversationId, evt.message.messageId, evt.message.status, evt.conversation?.version]);
         if (seen.has(k)) return;
         if (seen.size > 500) seen.clear();
         seen.add(k);
