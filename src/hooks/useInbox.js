@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import * as api from "../services/apiClient.js";
 import { getAgentName, USE_MOCK } from "../services/auth.js";
+import { recordedReply, reconcileReplies } from "../services/reply.js";
 import { reducer } from "../services/inboxReducer.js";
 import { ApiError, isNetworkOrTimeoutError } from "../services/errors.js";
 import { latencyTracker } from "../services/latencyTracker.js";
@@ -78,23 +79,14 @@ export function useInbox(active = true) {
       });
   }, []);
 
-  const toggleUnread = useCallback(
-    async (conv) => {
-      if (!conv) return;
-      const nextUnread = Number(conv.unreadCount) > 0 ? 0 : 1;
-      try {
-        const r = await api.patchConversation(conv.conversationId, { unreadCount: nextUnread });
-        if (r?.conversation) dispatch({ type: "conversation", conversation: r.conversation });
-        showToast({
-          tone: "info",
-          text: nextUnread > 0 ? "Đã đánh dấu chưa đọc" : "Đã đánh dấu đã đọc",
-        });
-      } catch (e) {
-        setNotice(e.message);
-      }
-    },
-    [showToast]
-  );
+  const checkReplies = useCallback((list, sequence) => {
+    void reconcileReplies(
+      list,
+      api.listMessages,
+      () => sequence === refreshSequence.current,
+      (message) => dispatch({ type: "replySummary", message })
+    );
+  }, []);
 
   const refresh = useCallback(async () => {
     const sequence = ++refreshSequence.current;
@@ -107,6 +99,7 @@ export function useInbox(active = true) {
       setNextToken(r.nextToken ?? null);
 
       const sid = selectedRef.current;
+      checkReplies((r.conversations || []).filter((c) => c.conversationId !== sid), sequence);
       if (sid) {
         const m = await api.listMessages(sid, { limit: 50 });
         if (sequence !== refreshSequence.current) return;
@@ -118,7 +111,37 @@ export function useInbox(active = true) {
     } finally {
       if (sequence === refreshSequence.current) setLoadingConversations(false);
     }
-  }, []);
+  }, [checkReplies]);
+
+  const toggleUnread = useCallback(
+    async (conv) => {
+      if (!conv) return;
+      const nextUnread = Number(conv.unreadCount) > 0 ? 0 : 1;
+      try {
+        const r = await api.patchConversation(conv.conversationId, {
+          unreadCount: nextUnread,
+          expectedLastMessageAt: conv.lastMessageAt,
+        });
+        if (r?.conversation) dispatch({ type: "conversation", conversation: r.conversation });
+        showToast({
+          tone: "info",
+          text: nextUnread > 0 ? "Đã đánh dấu chưa đọc" : "Đã đánh dấu đã đọc",
+        });
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409) {
+          if (e.body?.conversation) {
+            dispatch({ type: "conversation", conversation: e.body.conversation });
+          } else {
+            await refresh();
+          }
+          setNotice("Hội thoại đã thay đổi (409). Hãy kiểm tra tin mới trước khi đánh dấu lại.");
+          return;
+        }
+        setNotice(e.message);
+      }
+    },
+    [refresh, showToast]
+  );
 
   useEffect(() => {
     refresh();
@@ -134,7 +157,10 @@ export function useInbox(active = true) {
       onStatus: setRealtime,
       onResync: () => refresh().catch(() => {}),
     });
-    return () => rt.close();
+    return () => {
+      refreshSequence.current += 1;
+      rt.close();
+    };
   }, [refresh]);
 
   const selectedConv = useRef(null);
@@ -153,10 +179,13 @@ export function useInbox(active = true) {
 
   const loadMore = useCallback(async () => {
     if (!nextToken) return;
+    const sequence = refreshSequence.current;
     const r = await api.listConversations({ limit: 50, nextToken });
+    if (sequence !== refreshSequence.current) return;
+    checkReplies(r.conversations || [], sequence);
     dispatch({ type: "moreConversations", list: r.conversations || [] });
     setNextToken(r.nextToken ?? null);
-  }, [nextToken]);
+  }, [nextToken, checkReplies]);
 
   const select = useCallback(
     async (conv) => {
@@ -319,41 +348,40 @@ export function useInbox(active = true) {
 
     try {
       const r = await api.sendReply({ conversationId: cid, content, retryOfMessageId, requestId });
-      if (r?.conversation) {
-        dispatch({ type: "conversation", conversation: r.conversation });
+      const message = recordedReply(r, cid, retryOfMessageId);
+      if (!message) {
+        setNotice("Chưa xác nhận được tin đã lưu. Kiểm tra lịch sử trước khi gửi lại.");
+        return { ok: false, recordedOnServer: false };
       }
-      if (r?.message) {
-        dispatch({
-          type: "event",
-          evt: { event: "OUTBOUND_MESSAGE", conversation: r.conversation, message: r.message },
-        });
-        sendRequests.current.delete(requestKey);
-      }
-      if (r?.message?.status === "UNKNOWN" || r?.message?.status === "SENDING") {
+      dispatch({ type: "event", evt: { event: "OUTBOUND_MESSAGE", conversation: r.conversation, message } });
+      sendRequests.current.delete(requestKey);
+      if (message.status === "UNKNOWN" || message.status === "SENDING") {
         setNotice("Chưa xác nhận được Telegram đã nhận tin. Bấm Đồng bộ trên tin nhắn để kiểm tra trước khi gửi lại.");
-      } else if (r?.ok === false && !r.message) {
-        setNotice("Gửi tin thất bại. Vui lòng thử lại.");
       }
-      return { ok: Boolean(r?.ok), message: r?.message, recordedOnServer: Boolean(r?.message) };
+      return { ok: Boolean(r.ok), message, recordedOnServer: true };
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
-        sendRequests.current.delete(requestKey);
-        if (e.body?.conversation) {
-          dispatch({ type: "conversation", conversation: e.body.conversation });
+        const body = e.body;
+        const current = body?.conversation;
+        if (current?.conversationId === cid) {
+          dispatch({ type: "conversation", conversation: current });
         }
-        if (e.body?.message) {
-          dispatch({ type: "event", evt: { event: "OUTBOUND_MESSAGE", message: e.body.message } });
-          setNotice("Tin này đang được xử lý hoặc chưa xác nhận kết quả gửi.");
-          return { ok: false, recordedOnServer: true, message: e.body.message };
-        }
-        if (e.body?.error === "CONVERSATION_ASSIGNED_TO_OTHER") {
+        if (body?.error === "CONVERSATION_ASSIGNED_TO_OTHER") {
+          sendRequests.current.delete(requestKey);
           setNotice(
-            `Không thể gửi (409): Hội thoại đang do ${
-              e.body?.conversation?.assignedAgent || "người khác"
-            } phụ trách. Bấm 'Nhận lại' trước khi gửi.`
+            `Không thể gửi (409). Hội thoại đang do ${current?.assignedAgent || "người khác"} phụ trách. Bản nháp được giữ lại.`
           );
-          return { ok: false, conflict: true };
+          return { ok: false, conflict: true, recordedOnServer: false };
         }
+        const message = recordedReply(body, cid, retryOfMessageId);
+        if (message && (retryOfMessageId || message.content === content.trim())) {
+          sendRequests.current.delete(requestKey);
+          dispatch({ type: "event", evt: { event: "OUTBOUND_MESSAGE", message } });
+          setNotice("Tin này đang được xử lý hoặc chưa xác nhận kết quả gửi.");
+          return { ok: false, recordedOnServer: true, message };
+        }
+        setNotice("Xung đột khi gửi (409). Hãy kiểm tra lịch sử trước khi gửi lại.");
+        return { ok: false, conflict: true, recordedOnServer: false };
       }
       if (isNetworkOrTimeoutError(e) || (e instanceof ApiError && e.status >= 500)) {
         try {

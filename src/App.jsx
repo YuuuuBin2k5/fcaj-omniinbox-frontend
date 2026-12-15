@@ -133,12 +133,19 @@ export default function App() {
   }, [view]);
 
   useEffect(() => {
+    let active = true;
     getCurrentSession().then((s) => {
+      if (!active) return;
       const ok = Boolean(s);
       setAuthed(ok);
       if (ok && window.location.hash === "#login") {
         setView("inbox");
       }
+      setReady(true);
+    }).catch(() => {
+      if (!active) return;
+      setAuthed(false);
+      setShowLogin(true);
       setReady(true);
     });
 
@@ -161,7 +168,11 @@ export default function App() {
       if (next) setView(next);
     };
     window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    return () => {
+      active = false;
+      setUnauthorizedHandler(null);
+      window.removeEventListener("hashchange", onHash);
+    };
   }, []);
 
   useEffect(() => {

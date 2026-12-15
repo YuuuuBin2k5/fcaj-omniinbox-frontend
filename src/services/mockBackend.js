@@ -375,7 +375,7 @@ function reply(body = {}) {
 
 // ---- 6. Cấp ticket kết nối WebSocket (POST /ws-ticket) ----
 function wsTicket(body = {}) {
-  const id = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
+  const id = crypto.getRandomValues(new Uint32Array(4)).join("-");
   const clientType = body?.clientType === "simulator" ? "simulator" : "portal";
   return { ticket: `mock-${id}`, expiresAt: Date.now() + 60000, clientType };
 }
@@ -459,7 +459,7 @@ export async function handle(method, pathWithQuery, body = {}) {
   const delayMs = Number(storage().getItem("omni_mock_delay_ms")) || 40;
   if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
 
-  const url = new URL(pathWithQuery, "http://mock.local");
+  const url = new URL(pathWithQuery, "https://mock.local");
   const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
   const q = Object.fromEntries(url.searchParams);
 

@@ -118,6 +118,7 @@ export function countMessageMatches(messages = [], query = "") {
 // Xác định hội thoại có đang chờ shop trả lời hay không (khách nhắn gần nhất và chưa RESOLVED).
 export function isAwaitingReply(conv, messages = null) {
   if (!conv || conv.status === "RESOLVED") return false;
+  if (conv.lastMessageAt && conv.answeredInboundAt === conv.lastMessageAt) return false;
   // Sau khi gửi lại thành công, metadata của hội thoại có thể vẫn là INBOUND.
   const last = messages?.at(-1);
   if (last?.direction === "OUTBOUND" && last.status === "SENT" &&

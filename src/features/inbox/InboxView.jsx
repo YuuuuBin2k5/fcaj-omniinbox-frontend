@@ -379,7 +379,7 @@ export default function InboxView({
     const id = targetConv.conversationId;
     const version = draftVersions.current[id];
     const res = await inbox.send(targetConv, content, retryOfMessageId);
-    if (!retryOfMessageId && (res?.ok || res?.recordedOnServer) &&
+    if (!retryOfMessageId && res?.recordedOnServer &&
         version === draftVersions.current[id]) {
       setDraft(id, "");
       setQuotedMessage((current) => current === quotedMessage ? null : current);
