@@ -80,6 +80,20 @@ export function mergeMessageList(existing = [], incoming = []) {
   return next;
 }
 
+// Retry có thể thành công mà metadata vẫn trỏ tới tin khách. Không ghi đè
+// preview, không dùng retriedAt vì khách có thể đã gửi thêm trong lúc chờ.
+function rememberReply(state, msg) {
+  if (msg?.direction !== "OUTBOUND" || msg.status !== "SENT") return state;
+  const index = state.conversations.findIndex((c) => c.conversationId === msg.conversationId);
+  const conv = state.conversations[index];
+  if (!conv || conv.lastMessageDirection !== "INBOUND") return state;
+  if (!(Date.parse(msg.createdAt) >= Date.parse(conv.lastMessageAt))) return state;
+  if (conv.answeredInboundAt === conv.lastMessageAt) return state;
+  const conversations = [...state.conversations];
+  conversations[index] = { ...conv, answeredInboundAt: conv.lastMessageAt };
+  return { ...state, conversations };
+}
+
 export function applyEvent(state, evt) {
   if (!evt) return state;
   const convId = evt.conversation?.conversationId || evt.message?.conversationId;
@@ -88,6 +102,7 @@ export function applyEvent(state, evt) {
     : state;
 
   if ((evt.event === "NEW_MESSAGE" || evt.event === "OUTBOUND_MESSAGE") && evt.message && convId) {
+    next = rememberReply(next, evt.message);
     const cur = next.messages[convId];
     // Chỉ merge khi lịch sử của hội thoại này đã được nạp (hoặc khởi tạo nếu đang mở)
     if (cur) {
@@ -108,13 +123,15 @@ export function reducer(state, action) {
       return { ...state, conversations: sortConversations(action.list || []) };
     case "moreConversations":
       return { ...state, conversations: mergeConversationList(state.conversations, action.list) };
+    case "replySummary":
+      return rememberReply(state, action.message);
     case "openConversation":
       // Đón sự kiện realtime trong khi chờ tải lịch sử lần đầu.
       if (state.messages[action.id]) return state;
       return { ...state, messages: { ...state.messages, [action.id]: [] } };
     case "messages":
       return {
-        ...state,
+        ...rememberReply(state, action.list?.at(-1)),
         messages: {
           ...state.messages,
           [action.id]: mergeMessageList(state.messages[action.id] || [], action.list),

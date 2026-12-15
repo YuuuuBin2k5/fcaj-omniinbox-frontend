@@ -13,13 +13,17 @@ const TOKEN_COLOR = {
 };
 
 export default function JsonCodeBlock({ title = "", code = "", className = "" }) {
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState("idle");
   const tokens = useMemo(() => tokenizeJson(code), [code]);
 
-  function handleCopy() {
-    navigator.clipboard?.writeText(code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1200);
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopyState("copied");
+    } catch {
+      setCopyState("failed");
+    }
+    setTimeout(() => setCopyState("idle"), 1800);
   }
 
   return (
@@ -35,7 +39,7 @@ export default function JsonCodeBlock({ title = "", code = "", className = "" })
             onClick={handleCopy}
             className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100"
           >
-            {copied ? (
+            {copyState === "copied" ? (
               <>
                 <Check className="h-3 w-3 text-emerald-400" />
                 <span className="text-emerald-400">Đã chép</span>
@@ -43,7 +47,7 @@ export default function JsonCodeBlock({ title = "", code = "", className = "" })
             ) : (
               <>
                 <Copy className="h-3 w-3" />
-                <span>Copy</span>
+                <span aria-live="polite">{copyState === "failed" ? "Không thể sao chép" : "Copy"}</span>
               </>
             )}
           </button>

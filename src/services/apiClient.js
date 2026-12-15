@@ -110,7 +110,7 @@ export function connectRealtime({
     onStatus("reconnecting");
     const delay = Math.min(30000, 1000 * 2 ** attempt) + Math.floor(Math.random() * 500);
     attempt += 1;
-    retryTimer = setTimeout(open, delay);
+    retryTimer = setTimeout(startConnection, delay);
   }
 
   async function open() {
@@ -163,7 +163,11 @@ export function connectRealtime({
     ws.onerror = () => ws.close();
   }
 
-  open();
+  function startConnection() {
+    open().catch(scheduleReconnect);
+  }
+
+  startConnection();
   return {
     close() {
       closed = true;

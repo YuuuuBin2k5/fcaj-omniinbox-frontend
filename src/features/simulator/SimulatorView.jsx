@@ -223,8 +223,14 @@ export default function SimulatorView({ onOpenInbox }) {
     ...extra,
   });
 
-  function copyExternalId() {
-    navigator.clipboard?.writeText(externalMessageId);
+  async function copyExternalId() {
+    try {
+      await navigator.clipboard.writeText(externalMessageId);
+    } catch {
+      document.getElementById("sim-external-id")?.select();
+      note("ERR", "Không thể tự sao chép. Hãy sao chép ID đã chọn.");
+      return;
+    }
     setCopiedMsgId(true);
     setTimeout(() => setCopiedMsgId(false), 1200);
   }
@@ -506,7 +512,7 @@ export default function SimulatorView({ onOpenInbox }) {
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
-                  sendNormal();
+                  void sendNormal();
                 }
               }}
             />
@@ -801,7 +807,7 @@ export default function SimulatorView({ onOpenInbox }) {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  sendNormal();
+                  void sendNormal();
                 }}
                 className="flex items-center gap-1.5"
               >

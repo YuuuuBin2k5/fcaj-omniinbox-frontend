@@ -106,7 +106,6 @@ export default function LoginForm({ onDone, onClose, asModal = false }) {
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.97, y: 6 }}
       transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-      onClick={(e) => e.stopPropagation()}
       className="popover-surface relative w-full max-w-md overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overscroll-contain"
     >
       <div className="relative border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-6 pb-4 pt-5">
@@ -191,7 +190,7 @@ export default function LoginForm({ onDone, onClose, asModal = false }) {
                             disabled={busy}
                             onClick={() => {
                               setUsername(a);
-                              submitWith(a);
+                              void submitWith(a);
                             }}
                             className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] active:scale-[0.97]"
                           >
@@ -395,8 +394,14 @@ export default function LoginForm({ onDone, onClose, asModal = false }) {
         aria-modal="true"
         aria-labelledby="login-dialog-title"
         className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 glass-panel"
-        onClick={onClose}
       >
+        <button
+          type="button"
+          tabIndex={-1}
+          className="absolute inset-0"
+          aria-label="Đóng khi bấm ngoài biểu mẫu"
+          onClick={onClose}
+        />
         {card}
       </div>
     );

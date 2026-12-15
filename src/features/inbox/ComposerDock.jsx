@@ -19,6 +19,7 @@ import {
 import { AI_ENABLED, suggestReplies } from "../../services/apiClient.js";
 import { getAgentName } from "../../services/auth.js";
 import { filterLocalMacros, formatAgentShort } from "../../services/uiFormat.js";
+import { formatReply, REPLY_LIMIT } from "../../services/reply.js";
 import { ChannelIcon } from "../../components/ChannelBadge.jsx";
 
 const DEST_LABEL = {
@@ -141,18 +142,14 @@ export default function ComposerDock({
     }
   }
 
+  const payloadText = formatReply(draft, quotedMessage);
+  const draftLen = payloadText.length;
+  const tooLong = draftLen > REPLY_LIMIT;
+  const cannotSend = !payloadText || tooLong || sending || Boolean(otherAssignee);
+
   async function submitReply() {
-    const raw = (draft || "").trim();
-    if (!raw || sending || otherAssignee) return;
+    if (cannotSend) return;
     setShowMacros(false);
-
-    let payloadText = raw;
-    if (quotedMessage?.content) {
-      const snippet = quotedMessage.content.trim().slice(0, 90);
-      const ellipsis = quotedMessage.content.trim().length > 90 ? "…" : "";
-      payloadText = `> "${snippet}${ellipsis}"\n${raw}`;
-    }
-
     await onSend(conv, payloadText);
   }
 
@@ -194,7 +191,6 @@ export default function ComposerDock({
     : FOCUS_TINT[conv.channel] ||
       "focus-within:border-[var(--border-focus)] focus-within:ring-blue-600/15";
 
-  const draftLen = (draft || "").length;
   const filteredMacros = filterLocalMacros(QUICK_LOCAL_MACROS, draft);
   const safeMacroIdx = filteredMacros.length
     ? Math.min(macroIdx, filteredMacros.length - 1)
@@ -474,6 +470,11 @@ export default function ComposerDock({
             </div>
           )}
 
+          {!isNoteMode && tooLong && (
+            <p role="alert" className="px-3 py-1 text-xs text-[var(--status-danger-text)]">
+              Tin nhắn gồm cả trích dẫn vượt giới hạn {REPLY_LIMIT} ký tự. Hãy bớt {draftLen - REPLY_LIMIT} ký tự.
+            </p>
+          )}
           {/* Textarea */}
           <textarea
             ref={setMergedRef}
@@ -486,7 +487,8 @@ export default function ComposerDock({
             className="max-h-[168px] min-h-[44px] w-full resize-none bg-transparent px-3.5 py-2 text-base text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
             rows={1}
             value={activeValue}
-            maxLength={isNoteMode ? 280 : 4000}
+            maxLength={isNoteMode ? 280 : REPLY_LIMIT}
+            aria-invalid={!isNoteMode && tooLong}
             placeholder={
               isNoteMode
                 ? "Viết ghi chú bàn giao ca cho đồng nghiệp…"
@@ -537,7 +539,7 @@ export default function ComposerDock({
             <div className="mx-3.5 mb-1.5 h-1 overflow-hidden rounded-full bg-[var(--bg-surface-subtle)]">
               <div
                 style={{
-                  transform: `scaleX(${Math.min(1, draftLen / 4000)})`,
+                  transform: `scaleX(${Math.min(1, draftLen / REPLY_LIMIT)})`,
                   transformOrigin: "left",
                 }}
                 className={`h-full transition-transform duration-150 ${
@@ -633,7 +635,7 @@ export default function ComposerDock({
                   )}
                   {draftLen > 2500 && (
                     <span className="font-mono text-[11px] tabular-nums text-[var(--status-warn-text)]">
-                      {draftLen}/4000
+                      {draftLen}/{REPLY_LIMIT}
                     </span>
                   )}
                 </div>
@@ -645,9 +647,7 @@ export default function ComposerDock({
                   <button
                     type="button"
                     className="inline-flex h-8 items-center gap-1.5 rounded-[10px] bg-[var(--accent-solid)] px-3.5 text-xs font-semibold text-white transition-[background-color,transform] duration-100 hover:bg-[var(--accent-solid-hover)] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45"
-                    disabled={
-                      sending || Boolean(otherAssignee) || !(draft || "").trim()
-                    }
+                    disabled={cannotSend}
                     onClick={submitReply}
                   >
                     {sending ? (
