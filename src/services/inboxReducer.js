@@ -26,11 +26,12 @@ export function upsertConversation(list, conv) {
     prev.lastMessageAt && conv.lastMessageAt && conv.lastMessageAt < prev.lastMessageAt;
 
   // Bảo vệ phần xem trước tin cuối không bị sự kiện cũ hơn ghi đè,
-  // nhưng vẫn nhận status / assignedAgent / unreadCount mới nhất (PATCH không đổi lastMessageAt).
+  // nhưng vẫn nhận status / assignedAgent mới nhất (PATCH không đổi lastMessageAt).
   const merged = incomingIsOlder
     ? {
         ...prev,
         ...conv,
+        unreadCount: prev.unreadCount,
         lastMessage: prev.lastMessage,
         lastMessageAt: prev.lastMessageAt,
         lastMessageDirection: prev.lastMessageDirection,
@@ -107,6 +108,10 @@ export function reducer(state, action) {
       return { ...state, conversations: sortConversations(action.list || []) };
     case "moreConversations":
       return { ...state, conversations: mergeConversationList(state.conversations, action.list) };
+    case "openConversation":
+      // Đón sự kiện realtime trong khi chờ tải lịch sử lần đầu.
+      if (state.messages[action.id]) return state;
+      return { ...state, messages: { ...state.messages, [action.id]: [] } };
     case "messages":
       return {
         ...state,

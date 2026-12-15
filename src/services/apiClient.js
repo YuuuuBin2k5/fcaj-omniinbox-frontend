@@ -43,6 +43,7 @@ async function request(method, path, body) {
 
   const res = await fetch(`${REST}${path}`, {
     method,
+    cache: "no-store",
     headers: {
       "Content-Type": "application/json",
       Authorization: AUTH_SCHEME ? `${AUTH_SCHEME} ${token}` : token,
@@ -79,6 +80,7 @@ export async function sendSimulatorMessage(channel, payload) {
   }
   const res = await fetch(`${REST}/webhook/${encodeURIComponent(channel)}`, {
     method: "POST",
+    cache: "no-store",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });

@@ -25,6 +25,7 @@ import {
 import {
   clearHandoverNote,
   loadAllHandoverNotes,
+  notesForAgent,
   saveHandoverNote,
   subscribeHandoverNotes,
 } from "../../services/handoverNotes.js";
@@ -54,7 +55,9 @@ export default function InboxView({
   externalSelectConv,
   onClearExternalSelect,
 }) {
-  const inbox = useInbox();
+  const inbox = useInbox(active);
+  const [search, setSearch] = useState("");
+  const draftVersions = useRef({});
   const reduced = useReducedMotion();
 
   const [channel, setChannel] = useState("all");
@@ -91,10 +94,11 @@ export default function InboxView({
   );
 
   // Handover Notes & Popover State
-  const [handoverNotes, setHandoverNotes] = useState(() =>
+  const [localNotes, setHandoverNotes] = useState(() =>
     loadAllHandoverNotes()
   );
-  const [handoverOpen, setHandoverOpen] = useState(false);
+  const [handoverForm, setHandoverForm] = useState(null);
+  const handoverOpen = Boolean(handoverForm && handoverForm.id === inbox.selectedId);
   const [handoverTarget, setHandoverTarget] = useState("");
   const [handoverDraft, setHandoverDraft] = useState("");
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
@@ -104,6 +108,10 @@ export default function InboxView({
   const threadSearchInputRef = useRef(null);
 
   const currentAgent = getAgentName();
+  const handoverNotes = useMemo(
+    () => notesForAgent(localNotes, currentAgent),
+    [localNotes, currentAgent]
+  );
 
   useEffect(() => subscribeHandoverNotes(setHandoverNotes), []);
 
@@ -113,12 +121,12 @@ export default function InboxView({
     }
   }, [inbox.toast]);
 
-  const list = useMemo(() => {
+  const filteredList = useMemo(() => {
     const filtered = inbox.conversations.filter((c) => {
       if (channel !== "all" && c.channel !== channel) return false;
       if (status !== "all" && c.status !== status) return false;
       if (unreadOnly && !(Number(c.unreadCount) > 0)) return false;
-      if (awaitingOnly && !isAwaitingReply(c)) return false;
+      if (awaitingOnly && !isAwaitingReply(c, inbox.messages[c.conversationId])) return false;
       if (queueScope === "mine" && c.assignedAgent !== currentAgent) return false;
       if (
         queueScope === "unassigned" &&
@@ -142,6 +150,22 @@ export default function InboxView({
     currentAgent,
   ]);
 
+  const q = search.trim().toLowerCase();
+  const list = useMemo(() => q
+    ? filteredList.filter((c) =>
+        [c.customerName, c.customerId, c.lastMessage].some((value) =>
+          (value || "").toLowerCase().includes(q)
+        )
+      )
+    : filteredList, [filteredList, q]);
+
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 1280px)");
+    const syncInspector = () => setShowInspector(desktop.matches);
+    desktop.addEventListener("change", syncInspector);
+    return () => desktop.removeEventListener("change", syncInspector);
+  }, []);
+
   useEffect(() => {
     try {
       localStorage.setItem("omni_sidebar_w", String(sidebarWidth));
@@ -153,7 +177,7 @@ export default function InboxView({
   useEffect(() => {
     setThreadSearch("");
     setThreadSearchOpen(false);
-    setHandoverOpen(false);
+    setHandoverForm(null);
     setQuotedMessage(null);
     setComposerMode("reply");
   }, [inbox.selectedId]);
@@ -211,7 +235,7 @@ export default function InboxView({
       "unassigned";
     setHandoverTarget(otherPeer);
     setHandoverDraft(activeHandoverNote?.note || "");
-    setHandoverOpen((v) => !v);
+    setHandoverForm(handoverOpen ? null : { id: conv.conversationId });
   }
 
   function handleSaveNote(noteContent) {
@@ -229,7 +253,7 @@ export default function InboxView({
         targetAgent: conv.assignedAgent || "unassigned",
       })
     );
-    setLiveAnnouncement("Đã lưu và đồng bộ ghi chú bàn giao ca");
+    setLiveAnnouncement("Đã lưu ghi chú trên trình duyệt này");
   }
 
   function handleClearNote() {
@@ -240,7 +264,8 @@ export default function InboxView({
 
   async function submitHandover(e) {
     e.preventDefault();
-    if (!conv || !handoverTarget) return;
+    if (!conv || !handoverTarget || inbox.assigningByConv[conv.conversationId]) return;
+    if (handoverTarget !== conv.assignedAgent && !(await inbox.assign(conv, handoverTarget))) return;
     const nextNote = handoverDraft.trim();
     if (nextNote) {
       setHandoverNotes(
@@ -250,19 +275,17 @@ export default function InboxView({
           targetAgent: handoverTarget,
         })
       );
-    }
-    setHandoverOpen(false);
-    if (handoverTarget !== conv.assignedAgent) {
-      await inbox.assign(conv, handoverTarget);
-    } else if (nextNote) {
       setLiveAnnouncement("Đã cập nhật ghi chú bàn giao ca");
     }
+    // Một yêu cầu chậm chỉ được đóng đúng form đã gửi.
+    setHandoverForm((current) => current === handoverForm ? null : current);
   }
 
   // Keyboard shortcuts: J/K navigate, R focus composer, / search, E resolve/reopen, C claim, H handover, I inspector
   useEffect(() => {
     if (!active) return undefined;
     function onKey(e) {
+      if (handoverOpen || document.querySelector('[role="dialog"]')) return;
       const tag = (document.activeElement?.tagName || "").toLowerCase();
       if (
         tag === "input" ||
@@ -319,6 +342,7 @@ export default function InboxView({
     return () => window.removeEventListener("keydown", onKey);
   }, [
     active,
+    handoverOpen,
     list,
     conv,
     currentAgent,
@@ -331,6 +355,7 @@ export default function InboxView({
   ]);
 
   const setDraft = (convId, value) => {
+    draftVersions.current[convId] = (draftVersions.current[convId] || 0) + 1;
     setDraftsByConv((p) => ({ ...p, [convId]: value }));
   };
 
@@ -351,7 +376,14 @@ export default function InboxView({
   }
 
   async function handleSend(targetConv, content, retryOfMessageId) {
+    const id = targetConv.conversationId;
+    const version = draftVersions.current[id];
     const res = await inbox.send(targetConv, content, retryOfMessageId);
+    if (!retryOfMessageId && (res?.ok || res?.recordedOnServer) &&
+        version === draftVersions.current[id]) {
+      setDraft(id, "");
+      setQuotedMessage((current) => current === quotedMessage ? null : current);
+    }
     if (typeof localStorage !== "undefined") {
       setFailNextArmed(localStorage.getItem("omni_mock_fail_next") === "1");
     }
@@ -367,7 +399,7 @@ export default function InboxView({
   const isOwnedByPeer = Boolean(conv && !isUnassigned && !isMine);
   const convWaitBadge = conv ? formatWaitBadge(conv, Date.now(), msgs) : null;
   const waitingSinceMs = conv ? resolveWaitingSince(conv, msgs) : null;
-  const convAwaiting = conv ? isAwaitingReply(conv) : false;
+  const convAwaiting = conv ? isAwaitingReply(conv, msgs) : false;
   const isRealtimeDegraded =
     inbox.realtime === "reconnecting" || inbox.realtime === "connecting";
 
@@ -408,6 +440,14 @@ export default function InboxView({
           {liveAnnouncement}
         </div>
 
+        {inbox.listError && (
+          <div role="alert" className="bg-red-50 px-4 py-2 text-sm text-red-800">
+            Không tải được danh sách hội thoại.{" "}
+            <button type="button" onClick={inbox.refresh} className="font-semibold underline">
+              Thử lại
+            </button>
+          </div>
+        )}
         <QaDiagnosticsBar
           open={showQaTools}
           latencyStats={inbox.latencyStats}
@@ -428,7 +468,10 @@ export default function InboxView({
           >
             <QueueSidebar
               allConversations={inbox.conversations}
-              filteredList={list}
+              visibleList={list}
+              search={search}
+              setSearch={setSearch}
+              listError={inbox.listError}
               messagesByConv={inbox.messages}
               handoverNotes={handoverNotes}
               selectedId={inbox.selectedId}
@@ -514,7 +557,7 @@ export default function InboxView({
               </div>
             )}
 
-            {!conv ? (
+            {!conv ? !inbox.listError && (
               /* Clean Architectural Empty State */
               <div className="dot-canvas relative flex flex-1 items-center justify-center p-6">
                 <div className="w-full max-w-md rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-7 text-center shadow-xs">
@@ -619,7 +662,7 @@ export default function InboxView({
                   onClaim={() => inbox.assign(conv, currentAgent)}
                   onTakeOver={() => inbox.assign(conv, currentAgent)}
                   onOpenHandover={openHandoverPopover}
-                  onCloseHandover={() => setHandoverOpen(false)}
+                  onCloseHandover={() => setHandoverForm(null)}
                   onHandoverTargetChange={setHandoverTarget}
                   onHandoverDraftChange={setHandoverDraft}
                   onSubmitHandover={submitHandover}

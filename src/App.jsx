@@ -1,3 +1,4 @@
+import { latencyTracker } from "./services/latencyTracker.js";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Command, FlaskConical, Home, Inbox, Keyboard, Loader2, LogOut, Moon, Search, ShieldCheck, Sun, X } from "lucide-react";
@@ -142,8 +143,12 @@ export default function App() {
     });
 
     setUnauthorizedHandler(() => {
+      latencyTracker.clear();
       setAuthed(false);
       setVisitedSimulator(false);
+      setExternalConversations([]);
+      setExternalSelectConv(null);
+      setInboxHasOpenThread(false);
       setShowLogin(true);
     });
 
@@ -279,10 +284,14 @@ export default function App() {
   ];
 
   const handleLogout = () => {
+    latencyTracker.clear();
     setProfileOpen(false);
     logout();
     setAuthed(false);
     setVisitedSimulator(false);
+    setExternalConversations([]);
+    setExternalSelectConv(null);
+    setInboxHasOpenThread(false);
     setShowLogin(false);
   };
 

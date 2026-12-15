@@ -237,10 +237,11 @@ export default function ThreadHeader({
             />
           </div>
 
-          {/* Desktop Handover Trigger + Popover */}
-          <div className="relative hidden md:block">
+          {/* Desktop Handover Trigger */}
+          <div className="relative hidden lg:block">
             <button
               type="button"
+              data-handover-trigger
               aria-expanded={handoverOpen}
               disabled={assigning}
               onClick={onOpenHandover}
@@ -254,18 +255,6 @@ export default function ThreadHeader({
               <ArrowRightLeft className="h-3.5 w-3.5 shrink-0" />
               <span>Bàn giao</span>
             </button>
-
-            <HandoverPopover
-              open={handoverOpen}
-              onClose={onCloseHandover}
-              agentOptions={agentOptions}
-              currentAgent={currentAgent}
-              target={handoverTarget}
-              noteDraft={handoverDraft}
-              onTargetChange={onHandoverTargetChange}
-              onNoteDraftChange={onHandoverDraftChange}
-              onSubmit={onSubmitHandover}
-            />
           </div>
 
           {/* Single Solid Cobalt Primary CTA */}
@@ -287,7 +276,7 @@ export default function ThreadHeader({
             aria-pressed={threadSearchOpen}
             title="Tìm nội dung trong hội thoại này"
             onClick={onToggleThreadSearch}
-            className={`hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors duration-100 active:scale-[0.97] md:flex ${
+            className={`hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors duration-100 active:scale-[0.97] lg:flex ${
               threadSearchOpen
                 ? "border-[var(--accent-solid)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
                 : "border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
@@ -302,7 +291,7 @@ export default function ThreadHeader({
             aria-pressed={showInspector}
             title="Chi tiết ca trực (I)"
             onClick={onToggleInspector}
-            className={`relative hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors duration-100 active:scale-[0.97] md:flex ${
+            className={`relative hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors duration-100 active:scale-[0.97] lg:flex ${
               showInspector
                 ? "border-[var(--accent-solid)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
                 : "border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
@@ -318,7 +307,7 @@ export default function ThreadHeader({
           </button>
 
           {/* Mobile/Compact More Menu (⋯) — keeps Mobile header strictly 1 clean row */}
-          <div ref={mobileMenuRef} className="relative md:hidden">
+          <div ref={mobileMenuRef} className="relative lg:hidden">
             <button
               type="button"
               aria-label="Thêm thao tác hội thoại"
@@ -414,20 +403,21 @@ export default function ThreadHeader({
             </AnimatePresence>
 
             {/* Mobile Handover Popover anchored right here when opened from More menu */}
-            <HandoverPopover
-              open={handoverOpen}
-              onClose={onCloseHandover}
-              agentOptions={agentOptions}
-              currentAgent={currentAgent}
-              target={handoverTarget}
-              noteDraft={handoverDraft}
-              onTargetChange={onHandoverTargetChange}
-              onNoteDraftChange={onHandoverDraftChange}
-              onSubmit={onSubmitHandover}
-            />
           </div>
         </div>
       </header>
+      <HandoverPopover
+        open={handoverOpen}
+        assigning={assigning}
+        onClose={onCloseHandover}
+        agentOptions={agentOptions}
+        currentAgent={currentAgent}
+        target={handoverTarget}
+        noteDraft={handoverDraft}
+        onTargetChange={onHandoverTargetChange}
+        onNoteDraftChange={onHandoverDraftChange}
+        onSubmit={onSubmitHandover}
+      />
 
       {/* Slim Single-Line Pinned Handover Note Bar (zero duplication!) */}
       {activeHandoverNote?.note && (

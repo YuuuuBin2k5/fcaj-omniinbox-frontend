@@ -230,3 +230,21 @@ test("upsertConversation giữ nguyên lastMessageDirection mới nhất khi s�
   assert.equal(out[0].lastMessageDirection, "OUTBOUND");
   assert.equal(out[0].lastMessage, "[NV] Dạ còn ạ");
 });
+
+test("Mở lần đầu giữ tin realtime và số chưa đọc khi REST cũ về muộn", () => {
+  const id = "conv-1";
+  const newer = { conversationId: id, lastMessageAt: "2026-12-01T12:01:00Z", unreadCount: 2 };
+  const old = { conversationId: id, lastMessageAt: "2026-12-01T12:00:00Z", unreadCount: 1 };
+  let state = reducer({ conversations: [old], messages: {} }, { type: "openConversation", id });
+  state = applyEvent(state, {
+    event: "NEW_MESSAGE", conversation: newer,
+    message: { messageId: "MSG#2#new", createdAt: newer.lastMessageAt, conversationId: id },
+  });
+  state = reducer(state, { type: "messages", id, list: [
+    { messageId: "MSG#1#old", createdAt: old.lastMessageAt, conversationId: id },
+  ] });
+  state = reducer(state, { type: "conversations", list: [old] });
+  assert.deepEqual(state.messages[id].map((m) => m.messageId), ["MSG#1#old", "MSG#2#new"]);
+  assert.equal(state.conversations[0].unreadCount, 2);
+  assert.equal(reducer(state, { type: "openConversation", id }), state);
+});

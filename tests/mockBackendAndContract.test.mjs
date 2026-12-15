@@ -13,7 +13,7 @@ globalThis.localStorage = {
 };
 
 const { handle, resetMock, subscribe } = await import("../src/services/mockBackend.js");
-const { convPath, normalizeBaseUrl } = await import("../src/services/apiClient.js");
+const { convPath, normalizeBaseUrl, sendSimulatorMessage } = await import("../src/services/apiClient.js");
 const { getAgentName } = await import("../src/services/auth.js");
 
 const telegramFixture = JSON.parse(
@@ -229,4 +229,32 @@ test("mockBackend đồng bộ với backend mới: Telegram media, reply 409 ow
     (err) => err.status === 409 && err.body?.error === "CONVERSATION_ASSIGNED_TO_OTHER"
   );
   globalThis.localStorage.clear();
+});
+
+test("sendSimulatorMessage dùng cache no-store và không gắn Authorization hay X-Omni-Origin-Verify", async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedUrl = "";
+  let capturedInit = null;
+  globalThis.fetch = async (url, init) => {
+    capturedUrl = url;
+    capturedInit = init;
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return { ok: true, status: "QUEUED", channel: "shopee" };
+      },
+    };
+  };
+  try {
+    const res = await sendSimulatorMessage("shopee", simulatorFixture);
+    assert.deepEqual(res, { ok: true, status: "QUEUED", channel: "shopee" });
+    assert.ok(capturedUrl.endsWith("/webhook/shopee"));
+    assert.equal(capturedInit.cache, "no-store");
+    const headerKeys = Object.keys(capturedInit.headers || {}).map((k) => k.toLowerCase());
+    assert.equal(headerKeys.includes("authorization"), false);
+    assert.equal(headerKeys.includes("x-omni-origin-verify"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

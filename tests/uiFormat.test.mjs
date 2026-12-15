@@ -179,3 +179,14 @@ test("sortConversationsByMode('wait') đưa ca khách chờ lâu nhất lên đ�
     ["C2", "C1", "C3"]
   );
 });
+
+test("Gửi lại thành công kết thúc chờ, trừ khi đã có tin khách mới hơn", () => {
+  const conv = { lastMessageDirection: "INBOUND", lastMessageAt: "2026-12-01T12:00:00Z" };
+  const reply = { direction: "OUTBOUND", createdAt: "2026-12-01T12:01:00Z", status: "FAILED" };
+  assert.equal(isAwaitingReply(conv, [reply]), true);
+  reply.status = "SENT";
+  assert.equal(isAwaitingReply(conv, [reply]), false);
+  assert.equal(resolveWaitingSince(conv, [reply]), null);
+  conv.lastMessageAt = "2026-12-01T12:02:00Z";
+  assert.equal(isAwaitingReply(conv, [reply]), true);
+});

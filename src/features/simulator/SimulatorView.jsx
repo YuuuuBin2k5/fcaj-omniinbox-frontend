@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import {
   AlertTriangle,
@@ -78,8 +78,7 @@ export default function SimulatorView({ onOpenInbox }) {
   const [repliesByConv, setRepliesByConv] = useState({});
   const [wsStatus, setWsStatus] = useState("connecting");
   const [busy, setBusy] = useState(false);
-  const [milestoneStep, setMilestoneStep] = useState(0);
-  const [milestone, setMilestone] = useState("Chưa gửi");
+  const [progress, setProgress] = useState({});
   const [consoleTab, setConsoleTab] = useState("log");
   const [copiedMsgId, setCopiedMsgId] = useState(false);
   const [clockTime, setClockTime] = useState(formatClock);
@@ -93,6 +92,10 @@ export default function SimulatorView({ onOpenInbox }) {
 
   const cleanCustomerId = customerId.trim() || "guest_001";
   const currentConvId = `CONV#${channel}#${cleanCustomerId}`;
+  const { step: milestoneStep = 0, text: milestone = "Chưa gửi" } = progress[currentConvId] || {};
+  function updateProgress(step, text) {
+    setProgress((prev) => ({ ...prev, [currentConvId]: { step, text } }));
+  }
   const currentConvRef = useRef(currentConvId);
   currentConvRef.current = currentConvId;
   const phoneScrollRef = useRef(null);
@@ -104,70 +107,72 @@ export default function SimulatorView({ onOpenInbox }) {
     text: "text-rose-600 dark:text-rose-400",
   };
 
-  useEffect(() => {
-    let active = true;
-    function hydrateMessages(id, messages) {
-      if (!active || !Array.isArray(messages) || !messages.length) return;
-      const outgoing = messages.filter((message) => message.direction === "OUTBOUND");
-      const inbound = messages.filter((message) => message.direction === "INBOUND");
+  const hydrateMessages = useCallback((id, messages) => {
+    if (!Array.isArray(messages) || !messages.length) return;
+    const outgoing = messages.filter((message) => message.direction === "OUTBOUND");
+    const inbound = messages.filter((message) => message.direction === "INBOUND");
 
-      if (inbound.length) {
-        setSentByConv((prev) => {
-          const cur = prev[id] || [];
-          const next = [...cur];
-          for (const m of inbound) {
-            const dedupId = `${m.senderId}#${m.channelMessageId}`;
-            const mapped = {
-              messageId: m.messageId || `SIM_SENT_${dedupId}`,
-              dedupId,
-              direction: "CUSTOMER",
-              senderName: m.senderName,
-              content: m.content,
-              createdAt: m.createdAt,
-            };
-            const existingIdx = next.findIndex(
-              (item) => item.messageId === mapped.messageId || (mapped.dedupId && item.dedupId === mapped.dedupId)
-            );
-            if (existingIdx >= 0) next[existingIdx] = mapped;
-            else next.push(mapped);
-          }
-          return { ...prev, [id]: next };
-        });
-      }
-
-      if (!outgoing.length) return;
-      setRepliesByConv((prev) => ({ ...prev, [id]: mergeMessageList(prev[id], outgoing) }));
-      if (id === currentConvRef.current && outgoing.some((message) => message.status === "SENT")) {
-        setMilestoneStep(3);
-        setMilestone("Mốc 3: Đã nhận phản hồi từ Agent Portal!");
-      }
-      if (outgoing.some((message) => message.status === "SENT")) {
-        const sentMs = lastSentAtRef.current[id];
-        if (sentMs) {
-          const elapsed = Date.now() - sentMs;
-          if (elapsed >= 0 && elapsed < 300_000) {
-            setRoundTripByConv((prev) => ({
-              ...prev,
-              [id]: (elapsed / 1000).toFixed(1),
-            }));
-          }
-          delete lastSentAtRef.current[id];
+    if (inbound.length) {
+      setSentByConv((prev) => {
+        const cur = prev[id] || [];
+        const next = [...cur];
+        for (const m of inbound) {
+          const dedupId = `${m.senderId}#${m.channelMessageId}`;
+          const mapped = {
+            messageId: m.messageId || `SIM_SENT_${dedupId}`,
+            dedupId,
+            direction: "CUSTOMER",
+            senderName: m.senderName,
+            content: m.content,
+            createdAt: m.createdAt,
+          };
+          const existingIdx = next.findIndex(
+            (item) => item.messageId === mapped.messageId || (mapped.dedupId && item.dedupId === mapped.dedupId)
+          );
+          if (existingIdx >= 0) next[existingIdx] = mapped;
+          else next.push(mapped);
         }
-      }
+        return { ...prev, [id]: next };
+      });
     }
 
+    if (!outgoing.length) return;
+    setRepliesByConv((prev) => ({ ...prev, [id]: mergeMessageList(prev[id], outgoing) }));
+    const sentMs = lastSentAtRef.current[id];
+    if (sentMs && outgoing.some((m) =>
+      m.status === "SENT" && Date.parse(m.retriedAt || m.createdAt) >= sentMs
+    )) {
+      setProgress((prev) => ({
+        ...prev,
+        [id]: { step: 3, text: "Mốc 3: Đã nhận phản hồi từ Agent Portal!" },
+      }));
+      const elapsed = Date.now() - sentMs;
+      if (elapsed >= 0 && elapsed < 300_000) {
+        setRoundTripByConv((prev) => ({
+          ...prev,
+          [id]: (elapsed / 1000).toFixed(1),
+        }));
+      }
+      delete lastSentAtRef.current[id];
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
     const rt = connectRealtime({
       clientType: "simulator",
       onStatus: setWsStatus,
       onEvent: (evt) => {
-        if (evt.event === "OUTBOUND_MESSAGE" && evt.message?.conversationId) {
+        if (active && evt.event === "OUTBOUND_MESSAGE" && evt.message?.conversationId) {
           hydrateMessages(evt.message.conversationId, [evt.message]);
         }
       },
       onResync: () => {
         const id = currentConvRef.current;
         listMessages(id, { limit: 50 })
-          .then((result) => hydrateMessages(id, result.messages || []))
+          .then((result) => {
+            if (active) hydrateMessages(id, result.messages);
+          })
           .catch(() => {});
       },
     });
@@ -175,53 +180,22 @@ export default function SimulatorView({ onOpenInbox }) {
       active = false;
       rt.close();
     };
-  }, []);
+  }, [hydrateMessages]);
 
   // Tự nạp lịch sử hội thoại khi chuyển preset hoặc đổi customerId trên Simulator
   useEffect(() => {
     let active = true;
     listMessages(currentConvId, { limit: 50 })
       .then((result) => {
-        if (!active || !Array.isArray(result?.messages) || !result.messages.length) return;
-        const outgoing = result.messages.filter((m) => m.direction === "OUTBOUND");
-        const inbound = result.messages.filter((m) => m.direction === "INBOUND");
-        if (inbound.length) {
-          setSentByConv((prev) => {
-            const cur = prev[currentConvId] || [];
-            const next = [...cur];
-            for (const m of inbound) {
-              const dedupId = `${m.senderId}#${m.channelMessageId}`;
-              const mapped = {
-                messageId: m.messageId || `SIM_SENT_${dedupId}`,
-                dedupId,
-                direction: "CUSTOMER",
-                senderName: m.senderName,
-                content: m.content,
-                createdAt: m.createdAt,
-              };
-              const idx = next.findIndex(
-                (item) => item.messageId === mapped.messageId || (mapped.dedupId && item.dedupId === mapped.dedupId)
-              );
-              if (idx >= 0) next[idx] = mapped;
-              else next.push(mapped);
-            }
-            return { ...prev, [currentConvId]: next };
-          });
-        }
-        if (outgoing.length) {
-          setRepliesByConv((prev) => ({
-            ...prev,
-            [currentConvId]: mergeMessageList(prev[currentConvId], outgoing),
-          }));
-        }
+        if (active) hydrateMessages(currentConvId, result.messages);
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [currentConvId]);
+  }, [currentConvId, hydrateMessages]);
 
-  const replies = repliesByConv[currentConvId] || [];
+  const replies = (repliesByConv[currentConvId] || []).filter((m) => m.status === "SENT");
   const sentMsgs = sentByConv[currentConvId] || [];
   const timeline = [...sentMsgs, ...replies].sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
 
@@ -256,12 +230,14 @@ export default function SimulatorView({ onOpenInbox }) {
   }
 
   async function postOnce(payloadSnapshot, label, tag, recordInPhone = true) {
-    setMilestoneStep(1);
-    setMilestone("Mốc 1: Đã gửi request HTTP tới webhook…");
+    if (recordInPhone || payloadSnapshot.forceError) {
+      delete lastSentAtRef.current[currentConvId];
+      setRoundTripByConv((prev) => ({ ...prev, [currentConvId]: null }));
+      updateProgress(1, "Mốc 1: Đã gửi request HTTP tới webhook…");
+    }
     try {
       const r = await sendSimulatorMessage(channel, payloadSnapshot);
-      setMilestoneStep(2);
-      setMilestone(`Mốc 2: Backend đã nhận vào hàng đợi (${r.status}). Chờ hoặc trả lời ở Hộp thư CSKH.`);
+      if (recordInPhone || payloadSnapshot.forceError) updateProgress(2, `Mốc 2: Backend đã nhận vào hàng đợi (${r.status}). Chờ hoặc trả lời ở Hộp thư CSKH.`);
       note(tag, `${label} [${payloadSnapshot.customerId} / ${payloadSnapshot.externalMessageId}]: ${r.status}`);
 
       if (recordInPhone && !payloadSnapshot.forceError) {
@@ -289,19 +265,18 @@ export default function SimulatorView({ onOpenInbox }) {
       }
       return true;
     } catch (e) {
-      setMilestoneStep(-1);
       if (e.status === 403) {
-        setMilestone(
+        updateProgress(-1,
           `Lỗi 403 (${e.message || "Forbidden"}): Kiểm tra ALLOW_SIMULATOR, rule WAF hoặc URL CloudFront/Origin Guard`
         );
         note("ERR", `${label} LỖI 403: ${e.message || "Forbidden (ALLOW_SIMULATOR / WAF / Origin Guard)"}`);
       } else if (e.status === 503) {
-        setMilestone(
+        updateProgress(-1,
           `Lỗi 503 (${e.message || "Service Unavailable"}): Origin Guard chưa sẵn sàng hoặc lỗi đọc secret trên backend`
         );
         note("ERR", `${label} LỖI 503: ${e.message || "Origin Guard / SSM error"}`);
       } else {
-        setMilestone(`Lỗi Mốc 1 (${e.status || "Mạng"}): ${e.message}`);
+        updateProgress(-1, `Lỗi Mốc 1 (${e.status || "Mạng"}): ${e.message}`);
         note("ERR", `${label} LỖI ${e.status || ""}: ${e.message}`);
       }
       return false;
@@ -323,12 +298,12 @@ export default function SimulatorView({ onOpenInbox }) {
     const snap = buildPayload();
     const ok1 = await postOnce(snap, "Gửi #1", "QUEUED", true);
     const ok2 = await postOnce({ ...snap, sentAtMs: Date.now() }, "Gửi #2 (trùng ID)", "DUP", false);
-    if (ok1 && ok2) {
-      setMilestoneStep(2);
-      setMilestone(
-        `Đã bắn lặp 2 lần cùng ID (${snap.externalMessageId}) — Normalizer khử trùng, chỉ lưu 1 bản ghi trong Inbox.`
+    if (ok1 && ok2 && lastSentAtRef.current[currentConvId]) {
+      updateProgress(2,
+        `Đã gửi hai yêu cầu cùng ID (${snap.externalMessageId}). Kiểm tra số tin đã lưu trong Hộp thư.`
       );
     }
+    setExternalMessageId(rid());
     setBusy(false);
   }
 
@@ -746,6 +721,8 @@ export default function SimulatorView({ onOpenInbox }) {
                   <button
                     type="button"
                     onClick={() => {
+                      delete lastSentAtRef.current[currentConvId];
+                      updateProgress(0, "Chưa gửi");
                       setSentByConv((p) => ({ ...p, [currentConvId]: [] }));
                       setRepliesByConv((p) => ({ ...p, [currentConvId]: [] }));
                       setRoundTripByConv((p) => {
