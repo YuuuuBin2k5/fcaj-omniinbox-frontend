@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:aws": "vite --mode aws --host 127.0.0.1 --port 5174 --strictPort",
     "prebuild": "node scripts/check-env.mjs",
     "build": "vite build",
     "preview": "vite preview",

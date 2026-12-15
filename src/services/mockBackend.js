@@ -1,5 +1,6 @@
-// Giả lập đồng bộ 100% hợp đồng 7 endpoint + 3 event WS qua localStorage + BroadcastChannel.
+// Giả lập REST và WebSocket qua localStorage + BroadcastChannel.
 import { ApiError } from "./errors.js";
+import { compareMessageIds, conversationVersion } from "./inboxReducer.js";
 import { getAgentName } from "./auth.js";
 
 const KEY = "omni_mock_db";
@@ -44,8 +45,8 @@ const mid = (ms, channelMessageId) => `MSG#${String(ms).padStart(13, "0")}#${cha
 
 const publicConv = (c) => {
   if (!c) return c;
-  const { gsi1pk, ...rest } = c;
-  return rest;
+  const { gsi1pk, lastMessageId, ...rest } = c;
+  return { ...rest, version: conversationVersion(c) };
 };
 
 function emit(evt) {
@@ -159,11 +160,13 @@ function ingest(channel, payload = {}) {
   const conversationId = `CONV#${ch}#${senderId}`;
   const prev = db.conversations[conversationId];
   const createdAt = new Date(createdAtMs).toISOString();
-  const status = !prev || prev.status === "RESOLVED" ? "OPEN" : prev.status;
+  const messageId = mid(createdAtMs, msgId);
+  const newer = !prev?.lastMessageAt || createdAt > prev.lastMessageAt ||
+    (createdAt === prev.lastMessageAt && compareMessageIds(messageId, prev.lastMessageId) > 0);
 
   const message = {
     conversationId,
-    messageId: mid(createdAtMs, msgId),
+    messageId,
     channel: ch,
     channelMessageId: msgId,
     direction: "INBOUND",
@@ -176,20 +179,28 @@ function ingest(channel, payload = {}) {
     ...(clientSentAtMs !== undefined ? { clientSentAtMs } : {}),
   };
 
+  // Một tin đến trễ vẫn được lưu, tăng version và unread nhưng không mở lại ca đã đóng.
   const conv = {
+    ...prev,
     conversationId,
     gsi1pk: "CONV",
     channel: ch,
     customerId: senderId,
-    customerName: name,
-    lastMessage: text,
-    lastMessageAt: createdAt,
-    lastMessageDirection: "INBOUND",
-    lastInboundAt: createdAt,
-    status,
-    assignedAgent: prev ? prev.assignedAgent : "unassigned",
-    unreadCount: (prev ? prev.unreadCount : 0) + 1,
+    assignedAgent: prev?.assignedAgent ?? "unassigned",
+    unreadCount: (prev?.unreadCount ?? 0) + 1,
+    version: conversationVersion(prev) + 1,
   };
+  if (newer) {
+    Object.assign(conv, {
+      customerName: name,
+      lastMessage: text,
+      lastMessageId: messageId,
+      lastMessageAt: createdAt,
+      lastMessageDirection: "INBOUND",
+      lastInboundAt: createdAt,
+      status: !prev || prev.status === "RESOLVED" ? "OPEN" : prev.status,
+    });
+  }
 
   (db.messages[conversationId] = db.messages[conversationId] || []).push(message);
   db.conversations[conversationId] = conv;
@@ -231,6 +242,9 @@ function listMessages(id, q) {
 
 // ---- 4. Cập nhật trạng thái hoặc phụ trách (PATCH /conversations/{id}) ----
 function patchConversation(id, body = {}) {
+  if (!Number.isSafeInteger(body?.expectedVersion) || body.expectedVersion < 0) {
+    throw new ApiError(400, { error: "Invalid expectedVersion" });
+  }
   const db = load();
   const conv = db.conversations[id];
   if (!conv) throw new ApiError(404, { error: "Conversation not found" });
@@ -252,6 +266,9 @@ function patchConversation(id, body = {}) {
     const n = Number(unreadCount);
     if (!Number.isInteger(n) || n < 0) throw new ApiError(400, { error: "Invalid unreadCount" });
   }
+  if (body.expectedVersion !== conversationVersion(conv)) {
+    throw new ApiError(409, { error: "STALE_CONVERSATION", conversation: publicConv(conv) });
+  }
   if (expectedAssignedAgent !== undefined && conv.assignedAgent !== expectedAssignedAgent) {
     throw new ApiError(409, { error: "ASSIGNMENT_CONFLICT", conversation: publicConv(conv) });
   }
@@ -259,6 +276,7 @@ function patchConversation(id, body = {}) {
     throw new ApiError(409, { error: "STALE_CONVERSATION", conversation: publicConv(conv) });
   }
 
+  conv.version = body.expectedVersion + 1;
   if (status !== undefined) conv.status = status;
   if (assignedAgent !== undefined) conv.assignedAgent = assignedAgent.trim();
   if (unreadCount !== undefined) conv.unreadCount = Number(unreadCount);
@@ -297,16 +315,13 @@ function reply(body = {}) {
       conversation: publicConv(conv),
     });
   }
-  if (!conv.assignedAgent || conv.assignedAgent === "unassigned") {
-    conv.assignedAgent = agent;
-  }
+  const claim = !conv.assignedAgent || conv.assignedAgent === "unassigned";
 
   const list = db.messages[conversationId] || (db.messages[conversationId] = []);
   if (!retryOfMessageId && requestId) {
     const reqMsgId = mid(String(requestId).slice(0, 13), `OUT-${requestId}`);
     const existingReq = list.find((m) => m.messageId === reqMsgId);
     if (existingReq && existingReq.agentId === agent && existingReq.content === trimmed) {
-      save(db);
       return {
         ok: existingReq.status === "SENT",
         message: { ...existingReq },
@@ -357,12 +372,15 @@ function reply(body = {}) {
     list.push(msg);
   }
 
+  if (claim) conv.assignedAgent = agent;
+  if (claim || status === "SENT") conv.version = conversationVersion(conv) + 1;
   if (status === "SENT") {
     if (conv.status === "OPEN") conv.status = "IN_PROGRESS";
     conv.unreadCount = 0;
     if (!retryOfMessageId) {
       conv.lastMessage = `[NV] ${trimmed}`.slice(0, 200);
       conv.lastMessageAt = nowIso;
+      conv.lastMessageId = msg.messageId;
       conv.lastMessageDirection = "OUTBOUND";
     }
   }
@@ -424,6 +442,8 @@ export function seedManyForPagination(count = 60) {
     const isOldResolved = i === 5;
     db.conversations[cid] = {
       conversationId: cid,
+      version: conversationVersion(db.conversations[cid]) + 1,
+      lastMessageId: mid(ms, `pag_${i}`),
       gsi1pk: "CONV",
       channel: "zalo",
       customerId: `pag_user_${String(i).padStart(3, "0")}`,
@@ -459,6 +479,14 @@ export async function handle(method, pathWithQuery, body = {}) {
   const delayMs = Number(storage().getItem("omni_mock_delay_ms")) || 40;
   if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
 
+  // Một lần đọc/kiểm tra/ghi phải liền mạch cả khi hai tab gửi PATCH đồng thời.
+  if (method !== "GET" && globalThis.navigator?.locks?.request) {
+    return navigator.locks.request(KEY, () => route(method, pathWithQuery, body));
+  }
+  return route(method, pathWithQuery, body);
+}
+
+function route(method, pathWithQuery, body) {
   const url = new URL(pathWithQuery, "https://mock.local");
   const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
   const q = Object.fromEntries(url.searchParams);

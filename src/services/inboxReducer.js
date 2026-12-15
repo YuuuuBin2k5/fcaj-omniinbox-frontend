@@ -1,5 +1,9 @@
 // Pure reducer: không I/O, không mất tin WS mới khi REST trả chậm, không để sự kiện cũ đè mới.
 
+export function conversationVersion(conv) {
+  return Number.isSafeInteger(conv?.version) && conv.version >= 0 ? conv.version : 0;
+}
+
 export function sortConversations(list) {
   return [...list].sort((a, b) => (b.lastMessageAt || "").localeCompare(a.lastMessageAt || ""));
 }
@@ -22,6 +26,9 @@ export function upsertConversation(list, conv) {
   if (idx < 0) return sortConversations([conv, ...list]);
 
   const prev = list[idx];
+  const version = conversationVersion(conv);
+  const previousVersion = conversationVersion(prev);
+  if (version < previousVersion) return list;
   const incomingIsOlder =
     prev.lastMessageAt && conv.lastMessageAt && conv.lastMessageAt < prev.lastMessageAt;
 
@@ -31,7 +38,8 @@ export function upsertConversation(list, conv) {
     ? {
         ...prev,
         ...conv,
-        unreadCount: prev.unreadCount,
+        unreadCount: version > previousVersion ? conv.unreadCount ?? prev.unreadCount : prev.unreadCount,
+        lastMessageId: prev.lastMessageId,
         lastMessage: prev.lastMessage,
         lastMessageAt: prev.lastMessageAt,
         lastMessageDirection: prev.lastMessageDirection,
@@ -94,22 +102,153 @@ function rememberReply(state, msg) {
   return { ...state, conversations };
 }
 
+// Chỉ lịch sử đã tải hoặc NEW_MESSAGE có tin đi kèm mới xác nhận dữ liệu đã đồng bộ.
+// Không dùng riêng lastMessageAt vì tin đến trễ vẫn làm tăng unreadCount và version.
+export function canMarkRead(state, conv) {
+  if (!conv || !conv.unreadCount) return false;
+  const id = conv.conversationId;
+  if (state.pendingInbound?.[id] || state.syncedVersions?.[id] !== conversationVersion(conv)) return false;
+  const messages = state.messages[id];
+  const inbound = (messages || []).filter((m) =>
+    m.conversationId === conv.conversationId && m.messageId && m.direction === "INBOUND"
+  );
+  if (inbound.length < conv.unreadCount) return false;
+  if (conv.lastMessageId && conv.lastMessageDirection !== "OUTBOUND") {
+    return inbound.some((m) => m.messageId === conv.lastMessageId);
+  }
+  const expectedAt = conv.lastMessageDirection === "OUTBOUND"
+    ? conv.lastInboundAt
+    : conv.lastMessageAt;
+  return Boolean(expectedAt) && inbound.some((m) => m.createdAt === expectedAt);
+}
+
+// Khoảng version chưa xác nhận bắt đầu ngay trước lần tăng unread đầu tiên.
+// ID dùng để chống trùng, version dùng để phân biệt tin đến trễ với tin còn thiếu.
+function withConversations(state, conversations) {
+  if (conversations === state.conversations) return state;
+  const previous = new Map(state.conversations.map((c) => [c.conversationId, c]));
+  const pendingInbound = { ...state.pendingInbound };
+  const earlyInbound = { ...state.earlyInbound };
+  for (const conv of conversations) {
+    const id = conv.conversationId;
+    if (!state.messages[id]) continue;
+    const prev = previous.get(id);
+    const delta = (conv.unreadCount || 0) - (prev?.unreadCount || 0);
+    if (delta > 0) {
+      const pending = pendingInbound[id] || {
+        after: conversationVersion(prev), required: 0, ids: new Set(), versions: new Set(),
+      };
+      pendingInbound[id] = { ...pending, required: pending.required + delta };
+    } else if (!conv.unreadCount && (delta || conversationVersion(prev) !== conversationVersion(conv))) {
+      delete pendingInbound[id];
+      delete earlyInbound[id];
+    }
+  }
+  return { ...state, conversations, pendingInbound, earlyInbound };
+}
+
+function inboundIds(messages, id) {
+  return new Set((messages || []).filter((m) =>
+    m.direction === "INBOUND" && m.conversationId === id && m.messageId
+  ).map((m) => m.messageId));
+}
+
+// Một GET có thể thấy tin trước metadata. Chỉ ghi nhớ ID mới trên lịch sử đã mở,
+// rồi yêu cầu GET đúng version hoặc WS xác nhận lại. Trang lịch sử cũ không tham gia.
+function mergeThread(state, id, incoming, { forVersion, eventVersion } = {}) {
+  const cached = state.messages[id] || [];
+  const messages = { ...state.messages, [id]: mergeMessageList(cached, incoming) };
+  const next = { ...state, messages };
+  const conv = state.conversations.find((c) => c.conversationId === id);
+  if (!conv) return next;
+
+  const version = conversationVersion(conv);
+  const history = forVersion === version;
+  const pending = state.pendingInbound?.[id];
+  const ids = inboundIds(incoming, id);
+  const legacy = version === 0 && eventVersion === 0;
+  const outdated = eventVersion !== undefined && !legacy &&
+    eventVersion <= (pending?.after ?? version);
+  if (outdated) {
+    // WS cho biết ID mà REST thấy sớm thực ra thuộc một phiên bản cũ.
+    if (state.earlyInbound?.[id]) {
+      const early = new Set(state.earlyInbound[id]);
+      for (const key of ids) early.delete(key);
+      next.earlyInbound = { ...state.earlyInbound, [id]: early };
+    }
+    return next;
+  }
+  if (!pending && !history) return next;
+  const eligible = eligibleInbound(next, id, cached, ids, forVersion !== undefined);
+  if (!pending) {
+    next.syncedVersions = { ...state.syncedVersions, [id]: version };
+    return next;
+  }
+  if (!history && eventVersion === undefined) return next;
+  return reconcileInbound(next, id, pending, eligible, ids, version, eventVersion);
+}
+
+function eligibleInbound(next, id, cached, ids, fromHistory) {
+  const known = new Set(cached.map((m) => m.messageId));
+  const early = new Set(next.earlyInbound?.[id]);
+  const eligible = [...ids].filter((key) => !known.has(key) || early.has(key));
+  if (cached.length && fromHistory && eligible.length) {
+    for (const key of eligible) early.add(key);
+    next.earlyInbound = { ...next.earlyInbound, [id]: early };
+  }
+  return eligible;
+}
+
+function reconcileInbound(state, id, pending, eligible, ids, version, eventVersion) {
+  const next = { ...state };
+  const updated = confirmInbound(pending, eligible, eventVersion);
+  const complete = updated.versions.size === version - pending.after;
+  const history = eventVersion === undefined && [...ids].some((key) => updated.ids.has(key));
+  if (history) next.syncedVersions = { ...state.syncedVersions, [id]: version };
+  const synced = history || version === 0 || complete ||
+    (eventVersion === version && state.syncedVersions?.[id] === version);
+  if (updated.ids.size < updated.required || !synced) {
+    next.pendingInbound = { ...state.pendingInbound, [id]: updated };
+    return next;
+  }
+  next.syncedVersions = { ...state.syncedVersions, [id]: version };
+  return clearPending(next, id);
+}
+
+// Trên contract versioned, một NEW_MESSAGE xác nhận tối đa một ID cho mỗi version.
+function confirmInbound(pending, eligible, eventVersion) {
+  if (!eligible.length || (eventVersion && pending.versions.has(eventVersion))) return pending;
+  const ids = new Set([...pending.ids, ...eligible]);
+  if (ids.size === pending.ids.size) return pending;
+  const versions = new Set(pending.versions);
+  if (eventVersion !== undefined) versions.add(eventVersion);
+  return { ...pending, ids, versions };
+}
+
+function clearPending(state, id) {
+  const pendingInbound = { ...state.pendingInbound };
+  const earlyInbound = { ...state.earlyInbound };
+  delete pendingInbound[id];
+  delete earlyInbound[id];
+  return { ...state, pendingInbound, earlyInbound };
+}
+
 export function applyEvent(state, evt) {
   if (!evt) return state;
   const convId = evt.conversation?.conversationId || evt.message?.conversationId;
   let next = evt.conversation
-    ? { ...state, conversations: upsertConversation(state.conversations, evt.conversation) }
+    ? withConversations(state, upsertConversation(state.conversations, evt.conversation))
     : state;
 
   if ((evt.event === "NEW_MESSAGE" || evt.event === "OUTBOUND_MESSAGE") && evt.message && convId) {
-    next = rememberReply(next, evt.message);
-    const cur = next.messages[convId];
-    // Chỉ merge khi lịch sử của hội thoại này đã được nạp (hoặc khởi tạo nếu đang mở)
-    if (cur) {
-      next = {
-        ...next,
-        messages: { ...next.messages, [convId]: mergeMessage(cur, evt.message) },
-      };
+    const prev = state.conversations.find((c) => c.conversationId === convId);
+    const version = conversationVersion(evt.conversation);
+    const stale = version < conversationVersion(prev);
+    if (!stale) next = rememberReply(next, evt.message);
+    // Chỉ nạp tin cho hội thoại đã mở. Version cũ vẫn có thể mang một messageId mới.
+    if (next.messages[convId]) {
+      const eventVersion = evt.event === "NEW_MESSAGE" && evt.conversation ? version : undefined;
+      next = mergeThread(next, convId, [evt.message], { eventVersion });
     }
   }
   return next;
@@ -118,25 +257,26 @@ export function applyEvent(state, evt) {
 export function reducer(state, action) {
   switch (action.type) {
     case "conversations":
-      return { ...state, conversations: mergeConversationList(state.conversations, action.list) };
-    case "replaceConversations":
-      return { ...state, conversations: sortConversations(action.list || []) };
     case "moreConversations":
-      return { ...state, conversations: mergeConversationList(state.conversations, action.list) };
+      return withConversations(state, mergeConversationList(state.conversations, action.list));
+    case "replaceConversations": {
+      const ids = new Set((action.list || []).map((c) => c.conversationId));
+      const retained = state.conversations.filter((c) => ids.has(c.conversationId));
+      return withConversations(state, mergeConversationList(retained, action.list));
+    }
     case "replySummary":
       return rememberReply(state, action.message);
     case "openConversation":
       // Đón sự kiện realtime trong khi chờ tải lịch sử lần đầu.
-      if (state.messages[action.id]) return state;
+      if (state.messages[action.id]) {
+        if (state.syncedVersions?.[action.id] === undefined) return state;
+        const syncedVersions = { ...state.syncedVersions };
+        delete syncedVersions[action.id];
+        return { ...state, syncedVersions };
+      }
       return { ...state, messages: { ...state.messages, [action.id]: [] } };
     case "messages":
-      return {
-        ...rememberReply(state, action.list?.at(-1)),
-        messages: {
-          ...state.messages,
-          [action.id]: mergeMessageList(state.messages[action.id] || [], action.list),
-        },
-      };
+      return mergeThread(rememberReply(state, action.list?.at(-1)), action.id, action.list, { forVersion: action.forVersion });
     case "olderMessages":
       return {
         ...state,
@@ -145,8 +285,13 @@ export function reducer(state, action) {
           [action.id]: mergeMessageList(state.messages[action.id] || [], action.list),
         },
       };
-    case "conversation":
-      return { ...state, conversations: upsertConversation(state.conversations, action.conversation) };
+    case "conversation": {
+      const conversations = upsertConversation(state.conversations, action.conversation);
+      const next = withConversations(state, conversations);
+      // PATCH đánh dấu chưa đọc thủ công không tạo tin mới, kể cả khi WS tới trước REST.
+      if (!action.manualUnread || next === state) return next;
+      return clearPending(next, action.conversation.conversationId);
+    }
     case "event":
       return applyEvent(state, action.evt);
     case "reset":
