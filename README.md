@@ -7,6 +7,19 @@ Giao diện **OmniInbox Agent Portal** và **Omnichannel Customer Simulator** th
 > - **Telegram (`telegram`)** là kênh **THẬT duy nhất** (nhận qua Webhook thật có secret token và phản hồi 2 chiều qua Telegram Bot API).
 > - **Shopee (`shopee`), Zalo (`zalo`), WebChat (`webchat`)** là các kênh **Mô phỏng (Simulated)** phát sinh từ trang **Customer Simulator** và luôn gắn nhãn **`Mô phỏng`** trên giao diện cũng như `deliveredVia: "simulator"`.
 
+## Chạy local với mock hoặc AWS
+
+Giữ `VITE_USE_MOCK=true` trong `.env.local` để `npm run dev` dùng mock.
+Để thử AWS, điền URL REST CloudFront kết thúc bằng `/prod`, URL WebSocket và hai ID Cognito theo `.env.example`.
+Chạy `npm run dev:aws` và mở http://127.0.0.1:5174/#login.
+
+Riêng `dev:aws` đặt `VITE_SIMULATOR_WEBHOOK_AUTH=true`. Simulator gửi ID token Cognito
+đến `POST /prod/simulator/webhook/{channel}`. Chờ backend bật `ALLOW_SIMULATOR=true` trước khi thử gửi tin.
+
+Chế độ này tạm tắt mock trong tiến trình Vite. Trình duyệt gọi `/prod/*` cùng origin,
+Vite chuyển tiếp tới CloudFront và giữ nguyên đường dẫn. Cognito và WebSocket vẫn kết nối trực tiếp.
+Thao tác ghi sẽ tác động tới dữ liệu AWS thật. Dừng bằng Ctrl+C. Proxy chỉ áp dụng cho dev, không áp dụng cho build hoặc preview.
+
 ## Công nghệ sử dụng
 
 - **React 19** + **Vite 6** + **Tailwind CSS v4** (`@tailwindcss/vite`)
