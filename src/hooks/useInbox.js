@@ -22,6 +22,10 @@ function readKey(conv) {
   return JSON.stringify([conv.conversationId, conversationVersion(conv), conv.lastMessageAt]);
 }
 
+function historyPage(id, result, forVersion) {
+  return { type: "messages", id, list: result.messages || [], nextToken: result.nextToken, forVersion };
+}
+
 export function useInbox(active = true) {
   const [listError, setListError] = useState(false);
   const [state, dispatch] = useReducer(reducer, initial);
@@ -38,7 +42,6 @@ export function useInbox(active = true) {
   const [unconfirmedByConv, setUnconfirmedByConv] = useState({});
   const [notice, setNotice] = useState("");
   const [toast, setToast] = useState(null);
-  const [msgToken, setMsgToken] = useState({});
   const [latencyTick, setLatencyTick] = useState(0);
 
   const sendRequests = useRef(new Map());
@@ -125,11 +128,7 @@ export function useInbox(active = true) {
         const snapshot = r.conversations?.find((c) => c.conversationId === sid);
         const m = await api.listMessages(sid, { limit: 50 });
         if (sequence !== refreshSequence.current) return;
-        dispatch({
-          type: "messages", id: sid, list: m.messages || [],
-          forVersion: snapshot && conversationVersion(snapshot),
-        });
-        setMsgToken((p) => ({ ...p, [sid]: m.nextToken ?? null }));
+        dispatch(historyPage(sid, m, snapshot && conversationVersion(snapshot)));
       }
     } catch (error) {
       if (sequence === refreshSequence.current) setNotice(error.message);
@@ -196,10 +195,13 @@ export function useInbox(active = true) {
   }, [refresh]);
 
   const selectedConv = state.conversations.find((c) => c.conversationId === selectedId);
+  const messagePage = state.messagePages?.[selectedId];
+  const cursor = messagePage?.cursor;
   const readReady = canMarkRead(state, selectedConv);
   const loadingThread = loadingMessagesByConv[selectedId];
-  const waitingForInbound = Boolean(state.pendingInbound?.[selectedId]);
   const selectedVersion = conversationVersion(selectedConv);
+  const staleHistory = messagePage?.unverifiedUnread && cursor.forVersion !== selectedVersion;
+  const waitingForInbound = Boolean(state.pendingInbound?.[selectedId] || staleHistory);
 
   // Cho WS một khoảng ngắn để tự lấp khoảng trống. Nếu vẫn thiếu, đọc lại
   // lịch sử một lần cho phiên bản đang mở. Không phát lại PATCH khi gặp 409.
@@ -210,9 +212,7 @@ export function useInbox(active = true) {
       try {
         const result = await api.listMessages(selectedId, { limit: 50 });
         if (cancelled || selectedRef.current !== selectedId) return;
-        dispatch({
-          type: "messages", id: selectedId, list: result.messages || [], forVersion: selectedVersion,
-        });
+        dispatch(historyPage(selectedId, result, selectedVersion));
       } catch (error) {
         if (!cancelled) setNotice(error.message);
       }
@@ -257,10 +257,7 @@ export function useInbox(active = true) {
       }
       try {
         const m = await api.listMessages(cid, { limit: 50 });
-        dispatch({
-          type: "messages", id: cid, list: m.messages || [], forVersion: conversationVersion(conv),
-        });
-        setMsgToken((p) => ({ ...p, [cid]: m.nextToken ?? null }));
+        dispatch(historyPage(cid, m, conversationVersion(conv)));
       } catch (e) {
         setNotice(e.message);
       } finally {
@@ -273,13 +270,12 @@ export function useInbox(active = true) {
   );
 
   const loadOlder = useCallback(async () => {
-    const id = selectedRef.current;
-    const tok = id && msgToken[id];
-    if (!tok) return;
-    const m = await api.listMessages(id, { limit: 50, nextToken: tok });
-    dispatch({ type: "olderMessages", id, list: m.messages || [] });
-    setMsgToken((p) => ({ ...p, [id]: m.nextToken ?? null }));
-  }, [msgToken]);
+    if (!selectedId || !cursor?.nextToken) return;
+    const m = await api.listMessages(selectedId, { limit: 50, nextToken: cursor.nextToken });
+    dispatch({
+      type: "olderMessages", id: selectedId, cursor, list: m.messages || [], nextToken: m.nextToken,
+    });
+  }, [selectedId, cursor]);
 
   const setStatus = useCallback(
     async (conv, status) => {
@@ -311,8 +307,7 @@ export function useInbox(active = true) {
             dispatch({ type: "conversation", conversation: current });
             try {
               const m = await api.listMessages(cid, { limit: 50 });
-              dispatch({ type: "messages", id: cid, list: m.messages || [], forVersion: conversationVersion(current) });
-              setMsgToken((p) => ({ ...p, [cid]: m.nextToken ?? null }));
+              dispatch(historyPage(cid, m, conversationVersion(current)));
             } catch {
               // Bỏ qua lỗi đồng bộ tin nhắn phụ khi vừa gặp xung đột 409
             }
@@ -446,8 +441,7 @@ export function useInbox(active = true) {
       if (isNetworkOrTimeoutError(e) || (e instanceof ApiError && e.status >= 500)) {
         try {
           const m = await api.listMessages(cid, { limit: 50 });
-          dispatch({ type: "messages", id: cid, list: m.messages || [] });
-          setMsgToken((p) => ({ ...p, [cid]: m.nextToken ?? null }));
+          dispatch(historyPage(cid, m));
         } catch {
           // Bỏ qua lỗi đồng bộ phụ khi thử lại tin nhắn
         }
@@ -494,7 +488,7 @@ export function useInbox(active = true) {
     messages: state.messages,
     selectedId,
     nextToken,
-    hasOlder: Boolean(selectedId && msgToken[selectedId]),
+    hasOlder: Boolean(cursor?.nextToken),
     realtime,
     listError,
     loadingConversations,
