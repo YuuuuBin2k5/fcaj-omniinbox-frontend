@@ -12,6 +12,7 @@ export default function HandoverPopover({
   noteDraft,
   onTargetChange,
   onNoteDraftChange,
+  assigning,
   onSubmit,
 }) {
   const formRef = useRef(null);
@@ -20,7 +21,8 @@ export default function HandoverPopover({
   useEffect(() => {
     if (!open) return undefined;
     const onDown = (event) => {
-      if (formRef.current && !formRef.current.contains(event.target)) {
+      if (formRef.current && !formRef.current.contains(event.target) &&
+          !event.target.closest("[data-handover-trigger]")) {
         onClose();
       }
     };
@@ -48,7 +50,7 @@ export default function HandoverPopover({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={reduced ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.97 }}
           transition={{ duration: 0.14, ease: [0.23, 1, 0.32, 1] }}
-          className="popover-surface origin-top-right absolute right-0 top-full z-40 mt-1.5 w-[292px] space-y-3 overscroll-contain rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5"
+          className="popover-surface origin-top-right absolute right-2 top-full z-40 mt-1.5 w-[292px] space-y-3 overscroll-contain rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-[var(--text-primary)]">
@@ -73,6 +75,7 @@ export default function HandoverPopover({
             </label>
             <select
               id="handover-target-select"
+              disabled={assigning}
               value={target}
               onChange={(e) => onTargetChange(e.target.value)}
               className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-base text-[var(--text-primary)] focus:border-[var(--border-focus)] focus:outline-none sm:text-xs"
@@ -92,10 +95,11 @@ export default function HandoverPopover({
               htmlFor="handover-note-input"
               className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
             >
-              Ghi chú bàn giao (1 dòng)
+              Ghi chú · Chỉ lưu trên trình duyệt này
             </label>
             <input
               id="handover-note-input"
+              disabled={assigning}
               type="text"
               maxLength={280}
               value={noteDraft}
@@ -115,6 +119,7 @@ export default function HandoverPopover({
             </button>
             <button
               type="submit"
+              disabled={assigning}
               className="rounded-lg bg-[var(--accent-solid)] px-3 py-1.5 text-xs font-semibold text-white transition-[background-color,transform] duration-100 hover:bg-[var(--accent-solid-hover)] active:scale-[0.97]"
             >
               Xác nhận bàn giao

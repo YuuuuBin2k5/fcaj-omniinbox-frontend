@@ -9,7 +9,8 @@ import { formatAgentShort } from "../services/uiFormat.js";
 const initial = { conversations: [], messages: {} };
 const REQUEST_ID_TTL_MS = 60_000;
 
-export function useInbox() {
+export function useInbox(active = true) {
+  const [listError, setListError] = useState(false);
   const [state, dispatch] = useReducer(reducer, initial);
   const [nextToken, setNextToken] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
@@ -98,8 +99,10 @@ export function useInbox() {
   const refresh = useCallback(async () => {
     const sequence = ++refreshSequence.current;
     try {
-      const r = await api.listConversations({ limit: 50 });
+      const r = await api.listConversations({ limit: 50 }).catch(() => null);
       if (sequence !== refreshSequence.current) return;
+      setListError(!r);
+      if (!r) return;
       dispatch({ type: "conversations", list: r.conversations || [] });
       setNextToken(r.nextToken ?? null);
 
@@ -110,13 +113,15 @@ export function useInbox() {
         dispatch({ type: "messages", id: sid, list: m.messages || [] });
         setMsgToken((p) => ({ ...p, [sid]: m.nextToken ?? null }));
       }
+    } catch (error) {
+      if (sequence === refreshSequence.current) setNotice(error.message);
     } finally {
-      setLoadingConversations(false);
+      if (sequence === refreshSequence.current) setLoadingConversations(false);
     }
   }, []);
 
   useEffect(() => {
-    refresh().catch((e) => setNotice(e.message));
+    refresh();
     const rt = api.connectRealtime({
       clientType: "portal",
       onEvent: (evt) => {
@@ -125,16 +130,26 @@ export function useInbox() {
           if (sample) setLatencyTick((t) => t + 1);
         }
         dispatch({ type: "event", evt });
-        const c = evt.conversation;
-        if (evt.event === "NEW_MESSAGE" && c && c.conversationId === selectedRef.current) {
-          clearUnread(c, { checkVisibility: true });
-        }
       },
       onStatus: setRealtime,
       onResync: () => refresh().catch(() => {}),
     });
     return () => rt.close();
-  }, [refresh, clearUnread]);
+  }, [refresh]);
+
+  const selectedConv = useRef(null);
+  selectedConv.current = state.conversations.find((c) => c.conversationId === selectedId);
+  const latestMessage = state.messages[selectedId]?.at(-1);
+  const latestMessageId = latestMessage?.messageId;
+  const behind = Date.parse(latestMessage?.createdAt) < Date.parse(selectedConv.current?.lastMessageAt);
+  const loadingThread = loadingMessagesByConv[selectedId];
+  useEffect(() => {
+    if (!active || !selectedId || loadingThread || behind || !latestMessageId) return;
+    const markVisible = () => clearUnread(selectedConv.current, { checkVisibility: true });
+    markVisible();
+    document.addEventListener("visibilitychange", markVisible);
+    return () => document.removeEventListener("visibilitychange", markVisible);
+  }, [active, selectedId, loadingThread, behind, latestMessageId, clearUnread]);
 
   const loadMore = useCallback(async () => {
     if (!nextToken) return;
@@ -151,6 +166,7 @@ export function useInbox() {
       }
       const cid = conv.conversationId;
       setSelectedId(cid);
+      dispatch({ type: "openConversation", id: cid });
       const needsSkeleton = !messagesRef.current[cid]?.length;
       if (needsSkeleton) {
         setLoadingMessagesByConv((p) => ({ ...p, [cid]: true }));
@@ -159,7 +175,6 @@ export function useInbox() {
         const m = await api.listMessages(cid, { limit: 50 });
         dispatch({ type: "messages", id: cid, list: m.messages || [] });
         setMsgToken((p) => ({ ...p, [cid]: m.nextToken ?? null }));
-        clearUnread(conv);
       } catch (e) {
         setNotice(e.message);
       } finally {
@@ -168,7 +183,7 @@ export function useInbox() {
         }
       }
     },
-    [clearUnread]
+    []
   );
 
   const loadOlder = useCallback(async () => {
@@ -246,6 +261,7 @@ export function useInbox() {
               ? "Đã bỏ phân công hội thoại"
               : `Đã gán hội thoại cho ${formatAgentShort(agent)}`,
         });
+        return true;
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) {
           const cur = e.body?.conversation;
@@ -262,6 +278,7 @@ export function useInbox() {
         } else {
           setNotice(e.message);
         }
+        return false;
       } finally {
         setAssigningByConv((p) => ({ ...p, [cid]: false }));
       }
@@ -314,10 +331,8 @@ export function useInbox() {
       }
       if (r?.message?.status === "UNKNOWN" || r?.message?.status === "SENDING") {
         setNotice("Chưa xác nhận được Telegram đã nhận tin. Bấm Đồng bộ trên tin nhắn để kiểm tra trước khi gửi lại.");
-      } else if (r && r.ok === false) {
-        setNotice(
-          `Gửi tin tới kênh ngoài thất bại (${r.message?.errorDetail || "FAILED"}). Bạn có thể bấm Thử lại trên tin vừa tạo.`
-        );
+      } else if (r?.ok === false && !r.message) {
+        setNotice("Gửi tin thất bại. Vui lòng thử lại.");
       }
       return { ok: Boolean(r?.ok), message: r?.message, recordedOnServer: Boolean(r?.message) };
     } catch (e) {
@@ -393,6 +408,7 @@ export function useInbox() {
     nextToken,
     hasOlder: Boolean(selectedId && msgToken[selectedId]),
     realtime,
+    listError,
     loadingConversations,
     loadingMessagesByConv,
     sendingByConv,

@@ -103,3 +103,11 @@ export function subscribeHandoverNotes(onChange) {
     if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
   };
 }
+
+// Chỉ hiển thị ghi chú cho người viết và người nhận trên cùng trình duyệt.
+export function notesForAgent(notes, agent) {
+  if (!agent || agent === "unassigned") return {};
+  return Object.fromEntries(Object.entries(notes).filter(([, item]) =>
+    item?.author === agent || item?.targetAgent === agent
+  ));
+}

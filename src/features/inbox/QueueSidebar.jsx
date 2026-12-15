@@ -46,7 +46,10 @@ const REALTIME_META = {
 
 export default function QueueSidebar({
   allConversations,
-  filteredList,
+  visibleList,
+  search,
+  setSearch,
+  listError,
   messagesByConv = {},
   handoverNotes = {},
   selectedId,
@@ -79,7 +82,6 @@ export default function QueueSidebar({
   onSelect,
   onLoadMore,
 }) {
-  const [search, setSearch] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const rowRefs = useRef({});
@@ -104,21 +106,12 @@ export default function QueueSidebar({
   }, [selectedId]);
 
   const trimmedSearch = search.trim();
-  const q = trimmedSearch.toLowerCase();
-  const visibleList = q
-    ? filteredList.filter(
-        (c) =>
-          (c.customerName || "").toLowerCase().includes(q) ||
-          (c.customerId || "").toLowerCase().includes(q) ||
-          (c.lastMessage || "").toLowerCase().includes(q)
-      )
-    : filteredList;
 
   const unreadConvCount = allConversations.filter(
     (c) => Number(c.unreadCount) > 0
   ).length;
   const awaitingConvCount = allConversations.filter((c) =>
-    isAwaitingReply(c)
+    isAwaitingReply(c, messagesByConv[c.conversationId])
   ).length;
 
   const statusCounts = {
@@ -416,7 +409,7 @@ export default function QueueSidebar({
               </div>
             ))}
           </div>
-        ) : visibleList.length === 0 ? (
+        ) : visibleList.length === 0 ? !listError && (
           <div className="p-6 text-center text-xs text-[var(--text-secondary)]">
             {nextToken ? (
               <div className="space-y-3">

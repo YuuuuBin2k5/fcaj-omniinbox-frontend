@@ -29,7 +29,7 @@ import SignalCanvasBg from "./SignalCanvasBg.jsx";
 const DISPATCH_CHANNELS = [
   {
     id: "telegram",
-    label: "Telegram · Thật",
+    label: "Telegram · Demo",
     short: "Telegram",
     simulated: false,
     customer: "Lan Anh",
@@ -205,7 +205,7 @@ export default function HeroDispatchStage({
     showToast(
       preset.simulated
         ? `Đã bắn tin thử từ ${preset.short} (Mô phỏng) vào đầu hàng chờ.`
-        : "Đã nhận tin mới từ Telegram (Kênh thật) và kích hoạt đồng hồ chờ."
+        : "Đã mô phỏng tin mới từ Telegram và kích hoạt đồng hồ chờ."
     );
   };
 
@@ -276,7 +276,7 @@ export default function HeroDispatchStage({
     setInteractionCount((c) => c + 1);
     showToast(
       activeThread?.channel === "telegram"
-        ? "Telegram xác nhận đã nhận tin. Đồng hồ chờ của khách đã dừng."
+        ? "Đã mô phỏng phản hồi Telegram. Đồng hồ chờ của khách đã dừng."
         : "Đã ghi nhận phản hồi trên kênh mô phỏng. Đồng hồ chờ đã dừng."
     );
   };
@@ -406,7 +406,7 @@ export default function HeroDispatchStage({
               <div className="flex items-center gap-2.5">
                 <span className="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
                 <span className="text-[13px] font-semibold text-[var(--text-primary)]">
-                  Bàn trực thử nghiệm trực tiếp
+                  Demo tương tác · Dữ liệu mẫu
                 </span>
                 <span className="hidden text-[13px] text-[var(--text-muted)] sm:inline">
                   · {openWaitingCount} khách đang chờ phản hồi
@@ -660,7 +660,7 @@ export default function HeroDispatchStage({
                             {isOut && msg.delivery === "TELEGRAM_SENT" && (
                               <span className="inline-flex items-center gap-1 font-medium text-[var(--status-ok-text)]">
                                 <CheckCheck className="h-3.5 w-3.5" />
-                                Telegram đã nhận
+                                Đã mô phỏng gửi
                               </span>
                             )}
                             {isOut && msg.delivery === "SIMULATED_OK" && (

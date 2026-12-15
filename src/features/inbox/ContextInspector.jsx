@@ -285,10 +285,10 @@ export default function ContextInspector({
             <div className="flex items-center justify-between gap-2">
               <span className="truncate text-[11px] text-[var(--text-muted)]">
                 {noteSaved
-                  ? "Đã lưu & đồng bộ tab"
+                  ? "Đã lưu trên trình duyệt này"
                   : activeHandoverNote?.author
                     ? `Bởi ${formatAgentShort(activeHandoverNote.author)}`
-                    : "Đồng bộ giữa các tab"}
+                    : "Chỉ trên trình duyệt này"}
               </span>
               <button
                 type="submit"

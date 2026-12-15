@@ -116,15 +116,19 @@ export function countMessageMatches(messages = [], query = "") {
 }
 
 // Xác định hội thoại có đang chờ shop trả lời hay không (khách nhắn gần nhất và chưa RESOLVED).
-export function isAwaitingReply(conv) {
+export function isAwaitingReply(conv, messages = null) {
   if (!conv || conv.status === "RESOLVED") return false;
+  // Sau khi gửi lại thành công, metadata của hội thoại có thể vẫn là INBOUND.
+  const last = messages?.at(-1);
+  if (last?.direction === "OUTBOUND" && last.status === "SENT" &&
+      Date.parse(last.createdAt) >= Date.parse(conv.lastMessageAt)) return false;
   if (conv.lastMessageDirection) return conv.lastMessageDirection === "INBOUND";
   return !String(conv.lastMessage || "").startsWith("[NV] ");
 }
 
 // Xác định mốc bắt đầu lượt chờ hiện tại của khách (không bị reset khi khách nhắn nhắc thêm hoặc khi shop gửi FAILED/UNKNOWN).
 export function resolveWaitingSince(conv, messages = null) {
-  if (!isAwaitingReply(conv)) return null;
+  if (!isAwaitingReply(conv, messages)) return null;
   if (conv.waitingSince) {
     const ms = typeof conv.waitingSince === "number" ? conv.waitingSince : Date.parse(conv.waitingSince);
     if (Number.isFinite(ms)) return ms;

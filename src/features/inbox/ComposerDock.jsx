@@ -153,11 +153,7 @@ export default function ComposerDock({
       payloadText = `> "${snippet}${ellipsis}"\n${raw}`;
     }
 
-    const r = await onSend(conv, payloadText);
-    if (r && (r.ok || r.recordedOnServer)) {
-      onDraftChange("");
-      onClearQuote?.();
-    }
+    await onSend(conv, payloadText);
   }
 
   function submitInternalNote() {
@@ -559,10 +555,10 @@ export default function ComposerDock({
                   {noteSavedToast ? (
                     <span className="inline-flex items-center gap-1 font-semibold">
                       <Check className="h-3.5 w-3.5" />
-                      Đã lưu &amp; đồng bộ tab
+                      Đã lưu trên trình duyệt này
                     </span>
                   ) : (
-                    <span>Đồng bộ tức thì giữa các tab nhân viên</span>
+                    <span>Chỉ lưu trên trình duyệt này</span>
                   )}
                 </div>
 

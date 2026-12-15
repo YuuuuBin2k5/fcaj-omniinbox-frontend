@@ -68,7 +68,7 @@ export default function ConversationRow({
     Boolean(currentAgent);
   const canQuickResolve = conv.status !== "RESOLVED";
   const waitBadge = formatWaitBadge(conv, nowMs, convMsgs);
-  const awaitingReply = isAwaitingReply(conv);
+  const awaitingReply = isAwaitingReply(conv, convMsgs);
 
   const leftBarClass = selected
     ? "bg-[var(--accent-solid)]"
