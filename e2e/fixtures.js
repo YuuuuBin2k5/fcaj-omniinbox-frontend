@@ -34,7 +34,8 @@ export function snapshot(page, id = cid) {
 
 export async function telegram(page, count = 1, start = 1) {
   await page.evaluate(async ({ count, start }) => {
-    const mock = await import("/src/services/mockBackend.js");
+    // page.evaluate chạy trong trình duyệt, đường dẫn tính từ trang Vite đang mở.
+    const mock = await import("./src/services/mockBackend.js");
     for (let i = start; i < start + count; i++) {
       await mock.handle("POST", "/webhook/telegram", {
         message: { chat: { id: 42 }, message_id: i, from: { first_name: "QA Telegram" }, text: "Tin thử " + i },
@@ -95,7 +96,7 @@ async function createClient(context, agent, view) {
     };
     calls.push(call);
     const result = await page.evaluate(async ({ method, path, body }) => {
-      const mock = await import("/src/services/mockBackend.js");
+      const mock = await import("./src/services/mockBackend.js");
       window.mockSubscription ??= mock.subscribe(window.forwardEvent);
       try {
         return { status: 200, json: await mock.handle(method, path, body) };
