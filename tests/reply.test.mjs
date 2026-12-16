@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatReply, recordedReply, reconcileReplies, REPLY_LIMIT } from "../src/services/reply.js";
+import { formatReply, recordedReply, reconcileReplies, visiblePendingReply, REPLY_LIMIT } from "../src/services/reply.js";
 import { reducer } from "../src/services/inboxReducer.js";
 import { isAwaitingReply, resolveWaitingSince } from "../src/services/uiFormat.js";
 
@@ -14,6 +14,28 @@ const msg = {
   content: "Còn size M", status: "SENT", createdAt: "2026-12-15T07:01:00Z",
   retriedAt: "2026-12-15T07:05:00Z",
 };
+
+const requestId = "1700000001000-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+const pending = { conversationId: id, requestId, content: msg.content };
+const outbound = { ...msg, messageId: "MSG#1700000001000#OUT-" + requestId };
+
+test("MF-10 ẩn tin tạm ngay khi đã có bản ghi đúng ID qua WS hoặc lịch sử", () => {
+  assert.equal(visiblePendingReply(null, [outbound]), null);
+  assert.equal(visiblePendingReply(pending, []), pending);
+  for (const status of ["SENDING", "SENT", "FAILED", "UNKNOWN"]) {
+    assert.equal(visiblePendingReply(pending, [{ ...outbound, status }]), null);
+  }
+});
+
+test("MF-10 không ghép theo nội dung, thời điểm, tin inbound hay hội thoại khác", () => {
+  const unrelated = [
+    { ...outbound, messageId: outbound.messageId.slice(0, -1) + "f" },
+    { ...outbound, direction: "INBOUND" },
+    { ...outbound, conversationId: "CONV#telegram#2" },
+  ];
+  assert.equal(visiblePendingReply(pending, unrelated), pending);
+  assert.equal(visiblePendingReply(pending, [...unrelated, outbound]), null);
+});
 
 test("409 do đổi người phụ trách không xác nhận bản nháp đã lưu", () => {
   const body = {

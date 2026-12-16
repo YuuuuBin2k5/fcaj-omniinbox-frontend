@@ -37,6 +37,10 @@ npm.cmd run dev
 
 Ở Local Mock Mode (`VITE_USE_MOCK=true` trong `.env.local`), toàn bộ 7 REST route và 3 sự kiện WebSocket (`NEW_MESSAGE`, `OUTBOUND_MESSAGE`, `CONVERSATION_UPDATED`) chạy ngay trên trình duyệt bằng `localStorage` + `BroadcastChannel` (test 2 tab song song không cần AWS).
 
+## Kiểm thử E2E trên máy
+
+Sau khi cài các gói với Node.js 22, chạy `npx playwright install chromium` một lần rồi chạy `npm run test:e2e`. Xem [hướng dẫn Playwright và phạm vi MF-01 đến MF-11](e2e/README.md) để chạy từng ca hoặc đọc kết quả. Bộ test tự mở Vite riêng, dùng dữ liệu mô phỏng và không cần tài khoản AWS.
+
 ## Kết nối AWS thật (Cloud Mode)
 
 Sao chép `.env.example` thành `.env.local` (khi dev cloud) hoặc `.env.production.local` (khi build CloudFront) — **không commit các file `.env*.local` lên Git**.
