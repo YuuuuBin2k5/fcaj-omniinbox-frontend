@@ -1,5 +1,6 @@
 import { getIdToken, USE_MOCK } from "./auth.js";
 import { ApiError } from "./errors.js";
+import { latencyTracker } from "./latencyTracker.js";
 import { conversationVersion, validatePatchPreconditions } from "./conversationVersion.js";
 import * as mock from "./mockBackend.js";
 
@@ -32,7 +33,7 @@ function qs(params = {}) {
 export const convPath = (id) => `/conversations/${encodeURIComponent(id)}`;
 
 async function request(method, path, body) {
-  if (USE_MOCK) return mock.handle(method, path, body);
+  if (USE_MOCK) return dispatchRequest(method, path, body);
 
   let token;
   try {
@@ -42,23 +43,37 @@ async function request(method, path, body) {
     throw new ApiError(401, { error: "Not authenticated" });
   }
 
-  const res = await fetch(`${REST}${path}`, {
-    method,
-    cache: "no-store",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: AUTH_SCHEME ? `${AUTH_SCHEME} ${token}` : token,
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  return dispatchRequest(method, path, body, { Authorization: AUTH_SCHEME ? `${AUTH_SCHEME} ${token}` : token });
+}
 
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 401) {
-    if (unauthorizedHandler) unauthorizedHandler();
-    throw new ApiError(401, data);
+// Đo sau khi lấy token, đến khi đọc xong JSON. Giữ nguyên lỗi và kết quả cho caller.
+async function dispatchRequest(method, path, body, authHeaders) {
+  const finish = latencyTracker.beginRest(method, path, body?.sentAtMs);
+  try {
+    if (USE_MOCK) {
+      const data = await mock.handle(method, path, body);
+      finish?.({ data });
+      return data;
+    }
+    const res = await fetch(`${REST}${path}`, {
+      method,
+      cache: "no-store",
+      headers: { "Content-Type": "application/json", ...authHeaders },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    let invalidJson = false;
+    const data = await res.json().catch(() => {
+      invalidJson = true;
+      return {};
+    });
+    if (!res.ok) throw new ApiError(res.status, data);
+    finish?.({ status: res.status, data, invalidJson });
+    return data;
+  } catch (error) {
+    finish?.({ status: error.status, error });
+    if (authHeaders && error.status === 401) unauthorizedHandler?.();
+    throw error;
   }
-  if (!res.ok) throw new ApiError(res.status, data);
-  return data;
 }
 
 // ---------- REST (Cognito bắt buộc) ----------
@@ -77,19 +92,10 @@ export const suggestReplies = (conversationId) => request("POST", "/ai/suggest",
 
 // ---------- Simulator Webhook (hỗ trợ cả /webhook/{channel} công khai hoặc /simulator/webhook/{channel} có Cognito) ----------
 export async function sendSimulatorMessage(channel, payload) {
-  if (USE_MOCK) return mock.handle("POST", `/webhook/${encodeURIComponent(channel)}`, payload);
-  if (SIMULATOR_WEBHOOK_AUTH) {
+  if (!USE_MOCK && SIMULATOR_WEBHOOK_AUTH) {
     return request("POST", `/simulator/webhook/${encodeURIComponent(channel)}`, payload);
   }
-  const res = await fetch(`${REST}/webhook/${encodeURIComponent(channel)}`, {
-    method: "POST",
-    cache: "no-store",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data);
-  return data;
+  return dispatchRequest("POST", `/webhook/${encodeURIComponent(channel)}`, payload);
 }
 
 // ---------- WebSocket (one-time ticket + clientType + ping 5p + backoff + resync + dừng khi 401) ----------

@@ -43,7 +43,6 @@ export function useInbox(active = true) {
   const [unconfirmedByConv, setUnconfirmedByConv] = useState({});
   const [notice, setNotice] = useState("");
   const [toast, setToast] = useState(null);
-  const [latencyTick, setLatencyTick] = useState(0);
 
   const sendRequests = useRef(new Map());
   const refreshSequence = useRef(0);
@@ -181,8 +180,7 @@ export function useInbox(active = true) {
       clientType: "portal",
       onEvent: (evt) => {
         if (evt.event === "NEW_MESSAGE" && evt.message) {
-          const sample = latencyTracker.record(evt.message);
-          if (sample) setLatencyTick((t) => t + 1);
+          latencyTracker.record(evt.message);
         }
         dispatch({ type: "event", evt });
       },
@@ -516,7 +514,5 @@ export function useInbox(active = true) {
     assign,
     send,
     refresh,
-    latencyStats: latencyTracker.getStats(),
-    latencyTick,
   };
 }

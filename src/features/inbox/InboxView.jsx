@@ -450,7 +450,6 @@ export default function InboxView({
         )}
         <QaDiagnosticsBar
           open={showQaTools}
-          latencyStats={inbox.latencyStats}
           failNextArmed={failNextArmed}
           onToggleFailNext={toggleFailNext}
           onRefresh={inbox.refresh}
