@@ -1,6 +1,7 @@
 // Giả lập REST và WebSocket qua localStorage + BroadcastChannel.
 import { ApiError } from "./errors.js";
-import { compareMessageIds, conversationVersion } from "./inboxReducer.js";
+import { compareMessageIds } from "./inboxReducer.js";
+import { isExpectedVersion, validatePatchPreconditions } from "./conversationVersion.js";
 import { getAgentName } from "./auth.js";
 
 const KEY = "omni_mock_db";
@@ -47,8 +48,16 @@ const mid = (ms, channelMessageId) => `MSG#${String(ms).padStart(13, "0")}#${cha
 const publicConv = (c) => {
   if (!c) return c;
   const { gsi1pk, lastMessageId, ...rest } = c;
-  return { ...rest, version: conversationVersion(c) };
+  return { ...rest, version: c.version === undefined ? 0 : c.version };
 };
+
+function nextStoredVersion(conv) {
+  if (conv?.version === undefined) return 1;
+  if (!isExpectedVersion(conv.version) || conv.version === 0) {
+    throw new ApiError(500, { error: "INVALID_CONVERSATION_VERSION" });
+  }
+  return conv.version + 1;
+}
 
 function emit(evt) {
   listeners.forEach((fn) => fn(evt));
@@ -189,7 +198,7 @@ function ingest(channel, payload = {}) {
     customerId: senderId,
     assignedAgent: prev?.assignedAgent ?? "unassigned",
     unreadCount: (prev?.unreadCount ?? 0) + 1,
-    version: conversationVersion(prev) + 1,
+    version: nextStoredVersion(prev),
   };
   if (newer) {
     Object.assign(conv, {
@@ -242,18 +251,8 @@ function listMessages(id, q) {
 }
 
 // ---- 4. Cập nhật trạng thái hoặc phụ trách (PATCH /conversations/{id}) ----
-function validatePreconditions({ expectedVersion, assignedAgent, expectedAssignedAgent }) {
-  if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0 || expectedVersion >= Number.MAX_SAFE_INTEGER) {
-    throw new ApiError(400, { error: "Invalid expectedVersion" });
-  }
-  if (assignedAgent === undefined && expectedAssignedAgent === undefined) return;
-  if (typeof expectedAssignedAgent !== "string" || !expectedAssignedAgent.trim() || expectedAssignedAgent.length > 128) {
-    throw new ApiError(400, { error: "Invalid expectedAssignedAgent" });
-  }
-}
-
 function patchConversation(id, body = {}) {
-  validatePreconditions(body ?? {});
+  validatePatchPreconditions(body ?? {});
   const db = load();
   const conv = db.conversations[id];
   if (!conv) throw new ApiError(404, { error: "Conversation not found" });
@@ -390,10 +389,10 @@ function reply(body = {}) {
   // Nhận quyền và gửi thành công là hai lần ghi conversation độc lập.
   if (claim) {
     conv.assignedAgent = agent;
-    conv.version = conversationVersion(conv) + 1;
+    conv.version = nextStoredVersion(conv);
   }
   if (status === "SENT") {
-    conv.version = conversationVersion(conv) + 1;
+    conv.version = nextStoredVersion(conv);
     if (conv.status === "OPEN") conv.status = "IN_PROGRESS";
     conv.unreadCount = 0;
     if (!retryOfMessageId) {
@@ -461,7 +460,7 @@ export function seedManyForPagination(count = 60) {
     const isOldResolved = i === 5;
     db.conversations[cid] = {
       conversationId: cid,
-      version: conversationVersion(db.conversations[cid]) + 1,
+      version: nextStoredVersion(db.conversations[cid]),
       lastMessageId: mid(ms, `pag_${i}`),
       gsi1pk: "CONV",
       channel: "zalo",

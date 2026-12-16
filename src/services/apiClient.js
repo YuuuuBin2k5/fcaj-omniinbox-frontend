@@ -1,5 +1,6 @@
 import { getIdToken, USE_MOCK } from "./auth.js";
 import { ApiError } from "./errors.js";
+import { conversationVersion, validatePatchPreconditions } from "./conversationVersion.js";
 import * as mock from "./mockBackend.js";
 
 const ENV = (typeof import.meta !== "undefined" && import.meta.env) || {};
@@ -64,8 +65,10 @@ async function request(method, path, body) {
 export const listConversations = (params) => request("GET", `/conversations${qs(params)}`);
 export const listMessages = (conversationId, params) =>
   request("GET", `${convPath(conversationId)}/messages${qs(params)}`);
-export const patchConversation = (conversationId, patch) =>
-  request("PATCH", convPath(conversationId), patch);
+export async function patchConversation(conversationId, patch) {
+  validatePatchPreconditions(patch ?? {});
+  return request("PATCH", convPath(conversationId), patch);
+}
 export const sendReply = ({ conversationId, content, retryOfMessageId, requestId }) =>
   request("POST", "/messages/reply", { conversationId, content, retryOfMessageId, requestId });
 export const requestWsTicket = (clientType = "portal") =>
@@ -148,7 +151,9 @@ export function connectRealtime({
       }
       if (!evt || !EVENTS.has(evt.event)) return;
       if (evt.message) {
-        const k = JSON.stringify([evt.event, evt.message.conversationId, evt.message.messageId, evt.message.status, evt.conversation?.version]);
+        // JSON.stringify biến undefined trong mảng thành null. Phân biệt legacy với version lỗi.
+        const version = evt.conversation ? conversationVersion(evt.conversation) : "no-snapshot";
+        const k = JSON.stringify([evt.event, evt.message.conversationId, evt.message.messageId, evt.message.status, version]);
         if (seen.has(k)) return;
         if (seen.size > 500) seen.clear();
         seen.add(k);
