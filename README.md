@@ -41,6 +41,10 @@ npm.cmd run dev
 
 Sau khi cài các gói với Node.js 22, chạy `npx playwright install chromium` một lần rồi chạy `npm run test:e2e`. Xem [hướng dẫn Playwright và phạm vi MF-01 đến MF-11](e2e/README.md) để chạy từng ca hoặc đọc kết quả. Bộ test tự mở Vite riêng, dùng dữ liệu mô phỏng và không cần tài khoản AWS.
 
+## Diễn tập nghiệm thu MF-01 đến MF-11
+
+Chạy `npm run test:e2e:aws:local` để kiểm tra điều kiện an toàn và diễn tập các bước nghiệm thu bằng Chromium trên máy. Lệnh này dùng cổng 5189, chạy riêng với `npm run test:e2e`. Xem [hướng dẫn Playwright cho AWS Sydney](e2e-aws/README.md) về điều kiện kích hoạt, dữ liệu thử và phần cần xác nhận thủ công. Chế độ AWS thật có thể ghi dữ liệu và gửi tin.
+
 ## Kết nối AWS thật (Cloud Mode)
 
 Sao chép `.env.example` thành `.env.local` (khi dev cloud) hoặc `.env.production.local` (khi build CloudFront) — **không commit các file `.env*.local` lên Git**.
