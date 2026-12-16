@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { LatencyTracker } from "../src/services/latencyTracker.js";
 import { validateProductionEnv } from "../scripts/check-env.mjs";
 
-test("LatencyTracker khử trùng theo messageId, tính đúng p50/p95 và CSV", () => {
+test("LatencyTracker khử trùng theo messageId, tính đúng p50/p95 theo kênh và CSV", (t) => {
+  t.mock.method(Date, "now", () => 500);
   const tracker = new LatencyTracker();
   const m1 = { conversationId: "C1", messageId: "MSG#1", channel: "shopee", clientSentAtMs: 1000 };
   const m2 = { conversationId: "C1", messageId: "MSG#2", channel: "shopee", clientSentAtMs: 2000 };
@@ -20,12 +21,16 @@ test("LatencyTracker khử trùng theo messageId, tính đúng p50/p95 và CSV",
   assert.equal(tracker.record(m3, 3900).latencyMs, 900);
 
   const stats = tracker.getStats();
-  assert.equal(stats.count, 3);
-  assert.equal(stats.p50, 250);
-  assert.equal(stats.p95, 900);
+  assert.equal(stats.total, 3);
+  assert.deepEqual(stats.groups.map(({ operation, count, p50, p95 }) => [operation, count, p50, p95]), [
+    ["NEW_MESSAGE shopee", 2, 120, 250],
+    ["NEW_MESSAGE zalo", 1, 900, 900],
+  ]);
 
   const csv = tracker.toCsv();
-  assert.ok(csv.includes("MSG#1,C1,shopee,1000,1120,120"));
+  assert.ok(csv.includes("WS,NEW_MESSAGE shopee,ok,,1000,1120,120,1000,M1,C1,2,120,250"));
+  assert.ok(csv.includes("M2,C1,2,120,250"));
+  assert.ok(!csv.includes("MSG#"));
 });
 
 test("check-env.mjs chặn cấu hình Mock/placeholder và cho qua cấu hình Cloud hợp lệ", () => {

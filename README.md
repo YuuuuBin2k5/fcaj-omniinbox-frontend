@@ -20,6 +20,11 @@ Chế độ này tạm tắt mock trong tiến trình Vite. Trình duyệt gọi
 Vite chuyển tiếp tới CloudFront và giữ nguyên đường dẫn. Cognito và WebSocket vẫn kết nối trực tiếp.
 Thao tác ghi sẽ tác động tới dữ liệu AWS thật. Dừng bằng Ctrl+C. Proxy chỉ áp dụng cho dev, không áp dụng cho build hoặc preview.
 
+## Đo hiệu năng cho workshop 5.4.4
+
+Xem [quy trình đo REST và Simulator → Portal](./PERFORMANCE.md) để tạo phiên,
+đối chiếu hai tab và xuất CSV đã thay ID bằng bí danh.
+
 ## Công nghệ sử dụng
 
 - **React 19** + **Vite 6** + **Tailwind CSS v4** (`@tailwindcss/vite`)

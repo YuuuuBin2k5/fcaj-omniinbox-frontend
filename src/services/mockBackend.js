@@ -439,14 +439,12 @@ export function seedSameNamePair() {
     customerId: "shopee_a1",
     customerName: "Nguyễn Văn A",
     text: "Shop ơi áo khoác mã A1 còn size M không?",
-    sentAtMs: now - 5000,
   });
   ingest("shopee", {
     externalMessageId: `seed_a2_${now}`,
     customerId: "shopee_a2",
     customerName: "Nguyễn Văn A",
     text: "Mình hỏi đơn hàng của khách A2 ạ",
-    sentAtMs: now - 2000,
   });
 }
 
