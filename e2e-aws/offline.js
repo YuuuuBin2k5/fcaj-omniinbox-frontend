@@ -23,20 +23,30 @@ export function setupMock({ agent, ws }) {
     constructor(url) {
       super();
       if (!url.startsWith(ws + "?")) throw new Error("Local WS only");
-      import("./src/services/mockBackend.js").then(mock => {
-        if (this.closed) return;
-        this.subscription = mock.subscribe(evt => {
-          if (this.role === "simulator" &&
-            (evt.event !== "OUTBOUND_MESSAGE" || evt.message.channel === "telegram")) return;
-          const event = new MessageEvent("message", { data: JSON.stringify(evt) });
-          this.dispatchEvent(event);
-          this.onmessage?.(event);
-        });
-        this.dispatchEvent(new Event("open"));
-        this.onopen?.();
-      });
     }
-    send() {}
+    // Bắt đầu nhận sự kiện sau khi probe đã xác định vai trò của socket.
+    get onopen() { return this.openHandler; }
+    set onopen(callback) {
+      this.openHandler = callback;
+      this.connection ??= this.connect().catch(() => this.close());
+    }
+    async connect() {
+      const mock = await import("./src/services/mockBackend.js");
+      if (this.closed) return;
+      this.subscription = mock.subscribe(evt => {
+        if (this.role === "simulator" &&
+          (evt.event !== "OUTBOUND_MESSAGE" || evt.message?.channel === "telegram")) return;
+        const event = new MessageEvent("message", { data: JSON.stringify(evt) });
+        this.dispatchEvent(event);
+        this.onmessage?.(event);
+      });
+      const opened = new Event("open");
+      this.dispatchEvent(opened);
+      this.onopen?.(opened);
+    }
+    send(data) {
+      if (this.closed || JSON.parse(data).action !== "ping") throw new Error("Unexpected local WS send");
+    }
     close() {
       if (this.closed) return;
       this.closed = true;

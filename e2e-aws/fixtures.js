@@ -19,12 +19,17 @@ export async function ready(actor, role = "portal") {
   await expect.poll(() => actor.page.evaluate(r => window.omniProbe.connected(r), role)).toBe(true);
 }
 export async function see(actor, criteria, timeout) {
-  let found;
-  await expect.poll(async () => {
-    found = (await frames(actor)).find(f => Object.entries(criteria).every(([k, v]) => f[k] === v));
-    return Boolean(found);
-  }, { timeout }).toBe(true);
-  return found;
+  const handle = await actor.page.waitForFunction(match =>
+    window.omniProbe.frames.find(frame =>
+      Object.entries(match).every(([key, value]) => frame[key] === value)),
+  criteria, { polling: 100, timeout: timeout ?? 20000 });
+  try {
+    const event = await handle.jsonValue();
+    if (!event?.event) throw new Error("Missing WebSocket event");
+    return event;
+  } finally {
+    await handle.dispose();
+  }
 }
 
 async function session(ctx, agent, target, scope, offline) {
@@ -87,7 +92,9 @@ export async function visibility(actor, value) {
 function scenario(info, live) {
   const [mf, tag] = info.title.split(" ");
   const telegram = ["MF-01", "MF-02"].includes(mf);
-  const channel = telegram ? "telegram" : mf === "MF-03" ? tag : "webchat";
+  let channel = "webchat";
+  if (telegram) channel = "telegram";
+  if (mf === "MF-03") channel = tag;
   const variant = ({ "MF-06": "FAILED", "MF-09": "pagination" })[mf] ??
     (["SENDING", "UNKNOWN", "legacy"].includes(tag) ? tag : null);
   const run = "qa" + randomUUID().replaceAll("-", "").slice(0, 14);

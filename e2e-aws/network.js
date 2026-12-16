@@ -50,7 +50,22 @@ export async function staticFile(route, target, url) {
   await route.fulfill({ response });
 }
 
-// Chỉ cho phép các POST của ca đang chạy. Mọi thao tác ngoài phạm vi đều làm ca thất bại.
+async function captureResponse(request, call, ids) {
+  const response = await request.response();
+  if (!response) return;
+  call.status = response.status();
+  if (call.path === "/ws-ticket") return;
+  const data = await response.json();
+  if (call.path === "/conversations") {
+    call.rows = data.conversations.filter(c => ids.includes(c.conversationId));
+  } else if (call.method === "GET") {
+    call.messages = data.messages?.filter(m => ids.includes(m.conversationId));
+  } else {
+    call.result = data;
+  }
+}
+
+// Mỗi yêu cầu ghi phải khớp với thao tác được cho phép trong phiên hiện tại.
 export async function installRoutes(actor, target, scope, offline) {
   const { page, calls, failures } = actor;
   await page.route("**/*", async route => {
@@ -80,18 +95,7 @@ export async function installRoutes(actor, target, scope, offline) {
       } else {
         await route.continue();
       }
-      const response = await req.response();
-      if (!response) return;
-      call.status = response.status();
-      if (path === "/ws-ticket") return;
-      const data = await response.json();
-      if (path === "/conversations") {
-        call.rows = data.conversations.filter(c => scope.ids.includes(c.conversationId));
-      } else if (read) {
-        call.messages = data.messages?.filter(m => scope.ids.includes(m.conversationId));
-      } else {
-        call.result = data;
-      }
+      await captureResponse(req, call, scope.ids);
     } catch (error) {
       if (!page.isClosed()) failures.push(error.message?.match(/OMNI_[A-Z_]+/)?.[0] ?? "NETWORK");
       await route.abort().catch(() => {});
