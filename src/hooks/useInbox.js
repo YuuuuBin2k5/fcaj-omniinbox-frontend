@@ -373,33 +373,36 @@ export function useInbox(active = true) {
 
   const send = useCallback(async (conv, content, retryOfMessageId) => {
     const cid = conv.conversationId;
+    const requestKey = JSON.stringify([cid, content.trim()]);
+    let requestId;
     if (retryOfMessageId) {
       setRetryingMessageId(retryOfMessageId);
     } else {
+      const nowMs = Date.now();
+      const cached = sendRequests.current.get(requestKey);
+      if (cached && nowMs - cached.at < REQUEST_ID_TTL_MS) {
+        requestId = cached.id;
+      } else if (typeof crypto.randomUUID === "function") {
+        requestId = `${nowMs}-${crypto.randomUUID()}`;
+        sendRequests.current.set(requestKey, { id: requestId, at: nowMs });
+      } else if (!USE_MOCK) {
+        setNotice("Không tạo được mã gửi tin. Hãy mở Portal qua HTTPS trên trình duyệt hỗ trợ randomUUID.");
+        return { ok: false, recordedOnServer: false };
+      }
       setSendingByConv((p) => ({ ...p, [cid]: true }));
-      setPendingOutgoingByConv((p) => ({
-        ...p,
-        [cid]: { content, createdAt: new Date().toISOString() },
-      }));
+      // Mock qua HTTP ngoài localhost có thể thiếu randomUUID. Chỉ hiện tin tạm khi ghép được ID.
+      if (requestId) {
+        setPendingOutgoingByConv((p) => ({
+          ...p,
+          [cid]: { conversationId: cid, requestId, content },
+        }));
+      }
       setUnconfirmedByConv((p) => {
         if (!p[cid]) return p;
         const copy = { ...p };
         delete copy[cid];
         return copy;
       });
-    }
-
-    const requestKey = JSON.stringify([cid, content.trim()]);
-    let requestId;
-    if (!retryOfMessageId && !USE_MOCK) {
-      const nowMs = Date.now();
-      const cached = sendRequests.current.get(requestKey);
-      if (cached && nowMs - cached.at < REQUEST_ID_TTL_MS) {
-        requestId = cached.id;
-      } else {
-        requestId = `${nowMs}-${crypto.randomUUID()}`;
-        sendRequests.current.set(requestKey, { id: requestId, at: nowMs });
-      }
     }
 
     try {

@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowDown, Loader2 } from "lucide-react";
 import { groupMessages } from "../../services/messageGrouping.js";
+import { visiblePendingReply } from "../../services/reply.js";
 import { ChannelBadge, ChannelIcon } from "../../components/ChannelBadge.jsx";
 import MessageBubble from "./MessageBubble.jsx";
 
@@ -20,7 +21,7 @@ export default function ChatTimeline({
   convId,
   messages,
   loading = false,
-  pendingOutgoing = null,
+  pendingOutgoing: pending = null,
   searchQuery = "",
   hasOlder,
   retryingMessageId,
@@ -40,6 +41,7 @@ export default function ChatTimeline({
   const reduced = useReducedMotion();
 
   const grouped = useMemo(() => groupMessages(messages), [messages]);
+  const pendingOutgoing = visiblePendingReply(pending, messages);
 
   function handleScroll() {
     const el = containerRef.current;

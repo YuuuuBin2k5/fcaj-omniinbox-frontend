@@ -1,5 +1,17 @@
 export const REPLY_LIMIT = 4000;
 
+// Outbound tạo cùng messageId cho một requestId, kể cả khi gửi lại sau timeout.
+// WS hoặc lịch sử có thể chứa bản ghi này trước lúc POST trả về.
+export function visiblePendingReply(pending, messages) {
+  if (!pending?.requestId) return null;
+  const { requestId, conversationId } = pending;
+  const messageId = `MSG#${requestId.slice(0, 13)}#OUT-${requestId}`;
+  const recorded = messages.some((msg) =>
+    msg.conversationId === conversationId && msg.direction === "OUTBOUND" && msg.messageId === messageId
+  );
+  return recorded ? null : pending;
+}
+
 // Lambda kiểm tra độ dài của toàn bộ content sau khi trim, kể cả trích dẫn.
 export function formatReply(draft, quotedMessage) {
   const raw = (draft || "").trim();
