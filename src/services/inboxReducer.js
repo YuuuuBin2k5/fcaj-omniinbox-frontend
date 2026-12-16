@@ -1,8 +1,6 @@
 // Pure reducer: không I/O, không mất tin WS mới khi REST trả chậm, không để sự kiện cũ đè mới.
 
-export function conversationVersion(conv) {
-  return Number.isSafeInteger(conv?.version) && conv.version >= 0 ? conv.version : 0;
-}
+import { conversationVersion, isExpectedVersion } from "./conversationVersion.js";
 
 export function sortConversations(list) {
   return [...list].sort((a, b) => (b.lastMessageAt || "").localeCompare(a.lastMessageAt || ""));
@@ -28,6 +26,10 @@ export function upsertConversation(list, conv) {
   const prev = list[idx];
   const version = conversationVersion(conv);
   const previousVersion = conversationVersion(prev);
+  if (version === null) return list;
+  if (previousVersion === null) {
+    return sortConversations(list.map((c, k) => (k === idx ? conv : c)));
+  }
   if (version < previousVersion) return list;
   const incomingIsOlder =
     prev.lastMessageAt && conv.lastMessageAt && conv.lastMessageAt < prev.lastMessageAt;
@@ -106,10 +108,12 @@ function rememberReply(state, msg) {
 // Không dùng riêng lastMessageAt vì tin đến trễ vẫn làm tăng unreadCount và version.
 export function canMarkRead(state, conv) {
   if (!conv || !conv.unreadCount) return false;
+  const version = conversationVersion(conv);
+  if (!isExpectedVersion(version)) return false;
   const id = conv.conversationId;
   // Tin đến trễ có thể nằm ngoài trang mới nhất dù preview và số lượng đều khớp.
   if (state.messagePages?.[id]?.unverifiedUnread) return false;
-  if (state.pendingInbound?.[id] || state.syncedVersions?.[id] !== conversationVersion(conv)) return false;
+  if (state.pendingInbound?.[id] || state.syncedVersions?.[id] !== version) return false;
   const messages = state.messages[id];
   const inbound = (messages || []).filter((m) =>
     m.conversationId === conv.conversationId && m.messageId && m.direction === "INBOUND"
@@ -136,13 +140,16 @@ function withConversations(state, conversations) {
     const id = conv.conversationId;
     if (!state.messages[id]) continue;
     const prev = previous.get(id);
+    const previousVersion = conversationVersion(prev);
+    const version = conversationVersion(conv);
+    if (previousVersion === null || version === null) continue;
     const delta = (conv.unreadCount || 0) - (prev?.unreadCount || 0);
     if (delta > 0) {
       const pending = pendingInbound[id] || {
-        after: conversationVersion(prev), required: 0, ids: new Set(), versions: new Set(),
+        after: previousVersion, required: 0, ids: new Set(), versions: new Set(),
       };
       pendingInbound[id] = { ...pending, required: pending.required + delta };
-    } else if (!conv.unreadCount && (delta || conversationVersion(prev) !== conversationVersion(conv))) {
+    } else if (!conv.unreadCount && (delta || previousVersion !== version)) {
       delete pendingInbound[id];
       delete earlyInbound[id];
       // Sau khi được đánh dấu đã đọc, trang cũ không chặn tin realtime tiếp theo.
@@ -170,23 +177,21 @@ function mergeThread(state, id, incoming, { forVersion, eventVersion } = {}) {
   if (!conv) return next;
 
   const version = conversationVersion(conv);
+  const ids = inboundIds(incoming, id);
+  if (eventVersion === null) {
+    // Giữ ID mới để lần phát lại có version hợp lệ vẫn xác nhận được tin.
+    eligibleInbound(next, id, cached, ids, true);
+    return next;
+  }
+  if (version === null) return next;
   const history = forVersion === version;
   const pending = state.pendingInbound?.[id];
-  const ids = inboundIds(incoming, id);
   const legacy = version === 0 && eventVersion === 0;
   const outdated = eventVersion !== undefined && !legacy &&
     eventVersion <= (pending?.after ?? version);
-  if (outdated) {
-    // WS cho biết ID mà REST thấy sớm thực ra thuộc một phiên bản cũ.
-    if (state.earlyInbound?.[id]) {
-      const early = new Set(state.earlyInbound[id]);
-      for (const key of ids) early.delete(key);
-      next.earlyInbound = { ...state.earlyInbound, [id]: early };
-    }
-    return next;
-  }
+  if (outdated) return discardStaleInbound(next, id, ids);
   if (!pending && !history) return next;
-  const eligible = eligibleInbound(next, id, cached, ids, forVersion !== undefined);
+  const eligible = eligibleInbound(next, id, cached, ids, cached.length > 0 && forVersion !== undefined);
   if (!pending) {
     next.syncedVersions = { ...state.syncedVersions, [id]: version };
     return next;
@@ -195,11 +200,19 @@ function mergeThread(state, id, incoming, { forVersion, eventVersion } = {}) {
   return reconcileInbound(next, id, pending, eligible, ids, version, eventVersion);
 }
 
-function eligibleInbound(next, id, cached, ids, fromHistory) {
+// WS cho biết ID đã thấy sớm thực ra thuộc một phiên bản cũ.
+function discardStaleInbound(state, id, ids) {
+  if (!state.earlyInbound?.[id]) return state;
+  const early = new Set(state.earlyInbound[id]);
+  for (const key of ids) early.delete(key);
+  return { ...state, earlyInbound: { ...state.earlyInbound, [id]: early } };
+}
+
+function eligibleInbound(next, id, cached, ids, rememberEarly) {
   const known = new Set(cached.map((m) => m.messageId));
   const early = new Set(next.earlyInbound?.[id]);
   const eligible = [...ids].filter((key) => !known.has(key) || early.has(key));
-  if (cached.length && fromHistory && eligible.length) {
+  if (rememberEarly && eligible.length) {
     for (const key of eligible) early.add(key);
     next.earlyInbound = { ...next.earlyInbound, [id]: early };
   }
@@ -277,7 +290,7 @@ export function applyEvent(state, evt) {
   if ((evt.event === "NEW_MESSAGE" || evt.event === "OUTBOUND_MESSAGE") && evt.message && convId) {
     const prev = state.conversations.find((c) => c.conversationId === convId);
     const version = conversationVersion(evt.conversation);
-    const stale = version < conversationVersion(prev);
+    const stale = version === null || version < conversationVersion(prev);
     if (!stale) next = rememberReply(next, evt.message);
     // Chỉ nạp tin cho hội thoại đã mở. Version cũ vẫn có thể mang một messageId mới.
     if (next.messages[convId]) {

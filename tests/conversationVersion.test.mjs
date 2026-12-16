@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canMarkRead, conversationVersion, reducer } from "../src/services/inboxReducer.js";
+import { canMarkRead, reducer } from "../src/services/inboxReducer.js";
+import { conversationVersion } from "../src/services/conversationVersion.js";
 import { handle, resetMock, subscribe } from "../src/services/mockBackend.js";
+import { patchConversation } from "../src/services/apiClient.js";
 
 const id = "CONV#telegram#42";
 const path = "/conversations/" + encodeURIComponent(id);
@@ -18,6 +20,54 @@ const ready = (s) => canMarkRead(s, s.conversations[0]);
 const history = (s, forVersion, list) => reducer(s, { type: "messages", id, forVersion, list });
 const inbound = (s, conversation, message) => reducer(s, {
   type: "event", evt: { event: "NEW_MESSAGE", conversation, message },
+});
+
+const malformed = [null, false, "0", "4", -1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1];
+
+test("HN-19: malformed metadata never becomes a legacy write or confirms unread", () => {
+  const legacy = { ...current, version: 0, unreadCount: 1 };
+  const initial = { ...state, conversations: [legacy] };
+  for (const version of malformed) {
+    const broken = { ...legacy, version, status: "OPEN", unreadCount: 0 };
+    assert.equal(conversationVersion(broken), null);
+    const next = inbound(initial, broken, { ...old, messageId: "MSG#200#2" });
+    assert.deepEqual(next.conversations, [legacy]);
+    assert.equal(next.messages[id].length, 2);
+    assert.equal(ready(next), false);
+    const first = { ...state, conversations: [{ ...legacy, version }] };
+    assert.equal(ready(history(first, null, [old])), false);
+    const restored = reducer(first, { type: "conversations", list: [{ ...current, version: undefined }] });
+    assert.equal(conversationVersion(restored.conversations[0]), 0);
+  }
+});
+
+test("HN-19: the highest safe version is readable but cannot advance", () => {
+  const max = { ...current, version: Number.MAX_SAFE_INTEGER, unreadCount: 1 };
+  const next = history({ ...state, conversations: [max] }, max.version, [old]);
+  assert.equal(ready(next), false);
+  assert.deepEqual(reducer(next, { type: "conversation", conversation: current }).conversations, [max]);
+});
+
+test("HN-19: a valid replay confirms a message first seen with an invalid WS version", () => {
+  const msg = { ...old, messageId: "MSG#200#2", createdAt: "2026-01-01T02:00:00.000Z" };
+  const conv = { ...current, version: 5, unreadCount: 1, lastMessageAt: msg.createdAt };
+  const early = inbound(state, { ...conv, version: "5" }, msg);
+  assert.deepEqual(early.conversations, [current]);
+  const replay = inbound(early, conv, msg);
+  assert.equal(replay.messages[id].length, 2);
+  assert.equal(ready(replay), true);
+});
+
+test("HN-19: invalid PATCH preconditions fail before authentication or transport", async () => {
+  for (const expectedVersion of [undefined, ...malformed, Number.MAX_SAFE_INTEGER]) {
+    for (const patch of [{ status: "OPEN" }, { unreadCount: 0 }, { assignedAgent: "a", expectedAssignedAgent: "b" }]) {
+      await assert.rejects(patchConversation(id, { ...patch, expectedVersion }), { status: 400 });
+    }
+  }
+  for (const expectedAssignedAgent of [undefined, null, " ", 3, "x".repeat(129)]) {
+    await assert.rejects(patchConversation(id, { expectedVersion: 0, assignedAgent: "a", expectedAssignedAgent }),
+      { status: 400 });
+  }
 });
 
 test("HN-19: stale REST, pagination, PATCH and WS cannot roll back the conversation", () => {
@@ -305,6 +355,35 @@ test("HN-19: stored zero is not the same as a legacy item without version", asyn
   store.set("omni_mock_db", JSON.stringify(db));
   await assert.rejects(patch({ status: "RESOLVED", expectedVersion: 0 }), { status: 409 });
   assert.equal((await latest()).status, "OPEN");
+});
+
+test("HN-19: mock writers never reset or overflow an invalid stored version", async () => {
+  resetMock();
+  await telegram();
+  const db = JSON.parse(store.get("omni_mock_db"));
+  for (const version of [0, null, -1, "4", Number.MAX_SAFE_INTEGER]) {
+    db.conversations[id].version = version;
+    const before = JSON.stringify(db);
+    store.set("omni_mock_db", before);
+    assert.equal((await latest()).version, version);
+    await assert.rejects(telegram(11), /INVALID_CONVERSATION_VERSION/);
+    await assert.rejects(handle("POST", "/messages/reply", { conversationId: id, content: "reply" }),
+      /INVALID_CONVERSATION_VERSION/);
+    assert.equal(store.get("omni_mock_db"), before);
+  }
+});
+
+test("HN-19: PATCH can perform the last safe increment exactly once", async () => {
+  resetMock();
+  await telegram();
+  const db = JSON.parse(store.get("omni_mock_db"));
+  const expectedVersion = Number.MAX_SAFE_INTEGER - 1;
+  db.conversations[id].version = expectedVersion;
+  store.set("omni_mock_db", JSON.stringify(db));
+  const { conversation } = await patch({ expectedVersion, status: "RESOLVED" });
+  assert.equal(conversation.version, Number.MAX_SAFE_INTEGER);
+  await assert.rejects(patch({ expectedVersion: conversation.version, status: "OPEN" }), { status: 400 });
+  assert.deepEqual(await latest(), conversation);
 });
 
 test("HN-19: only one concurrent PATCH wins, conflicts return the latest state without events", async (t) => {
