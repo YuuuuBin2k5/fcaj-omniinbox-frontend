@@ -6,8 +6,9 @@ import { checklist, report } from "./report.mjs";
 
 function pairedCsv(dir, plan) {
   const paths = ["sender.csv", "receiver.csv"].map(name => join(dir, name));
-  if (!paths.some(existsSync)) return null;
-  if (!paths.every(existsSync)) throw new Error("CSV_PAIR");
+  const present = paths.filter(path => existsSync(path));
+  if (!present.length) return null;
+  if (present.length !== paths.length) throw new Error("CSV_PAIR");
   return compareCsv(readLocal(paths[0]), readLocal(paths[1]), plan.mode, plan.attempts);
 }
 

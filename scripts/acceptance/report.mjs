@@ -16,9 +16,10 @@ export function checklist(plan) {
     lines.push(...Object.entries(checks).map(([key, description]) =>
       "- [" + (plan.checks[key] ? "x" : " ") + "] `" + key + "` — " + description), "");
   }
-  lines.push(...table(["Bài Playwright", "Còn thiếu trong hồ sơ"],
-    cases.map(c => [c.title, missing(plan, c).join(", ") || "—"])));
-  lines.push("## Dữ liệu WebChat cần chuẩn bị", "",
+  lines.push(
+    ...table(["Bài Playwright", "Còn thiếu trong hồ sơ"],
+      cases.map(c => [c.title, missing(plan, c).join(", ") || "—"])),
+    "## Dữ liệu WebChat cần chuẩn bị", "",
     "Năm hồ sơ mẫu dưới đây chỉ minh họa. Dùng các ca thử riêng trong 50 hội thoại đầu. Tên hiển thị theo mẫu `QA <customerId>`. Không ghi thẳng vào DynamoDB hoặc gây lỗi trên AWS.", "",
     ...table(["Hồ sơ", "Biến khi chạy", "Ví dụ customerId", "Điều kiện"],
       [["failed", "CUSTOMER"], ["legacy", "LEGACY"], ["pagination", "CUSTOMER"], ["sending", "SENDING"], ["unknown", "UNKNOWN"]]

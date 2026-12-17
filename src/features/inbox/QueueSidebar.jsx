@@ -444,11 +444,11 @@ export default function QueueSidebar({
         ) : visibleList.length === 0 ? !listError && (
           <div className="p-6 text-center text-xs text-[var(--text-secondary)]">
             {nextToken ? (
-              <p role="status">
+              <output className="block">
                 {allConversations.length
                   ? `Chưa thấy ca phù hợp trong ${allConversations.length} hội thoại đã tải.`
                   : "Vẫn còn trang để kiểm tra."}
-              </p>
+              </output>
             ) : (
               <div className="space-y-2.5">
                 <p className="font-semibold text-[var(--text-primary)]">

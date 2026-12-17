@@ -7,7 +7,7 @@ const channels = ["webchat", "shopee", "zalo"];
 const rest = new Set(["GET /conversations", "GET /conversations/:id/messages", "PATCH /conversations/:id",
   "POST /ws-ticket", "POST /messages/reply", "POST /ai/suggest", "other"]);
 const webhook = /^POST \/(?:simulator\/)?webhook\/(webchat|shopee|zalo)$/;
-const errors = ["http_error", "network_error", "invalid_json", "business_error"];
+const errors = new Set(["http_error", "network_error", "invalid_json", "business_error"]);
 const timestamp = value => /^[1-9]\d{12}$/.test(value);
 const decimal = value => /^(0|[1-9]\d{0,12})(\.\d{1,3})?$/.test(value);
 
@@ -23,7 +23,7 @@ function validateRest(r) {
   if (Number(r.status) >= 400) return r.outcome === "http_error";
   if (r.outcome === "http_error") return false;
   if (r.outcome === "ok" && r.mode !== "mock" && !/^2\d\d$/.test(r.status)) return false;
-  return ["ok", "timeout", ...errors].includes(r.outcome);
+  return r.outcome === "ok" || r.outcome === "timeout" || errors.has(r.outcome);
 }
 
 function validateWS(r, ids) {
@@ -45,7 +45,7 @@ function groupStats(rows) {
   const count = outcome => rows.filter(r => r.outcome === outcome).length;
   return {
     operation: rows[0].operation, kind: rows[0].kind, total: rows.length, ok: samples.length,
-    errors: rows.filter(r => errors.includes(r.outcome)).length,
+    errors: rows.filter(r => errors.has(r.outcome)).length,
     conflicts: rows.filter(r => r.status === "409").length, business: count("business_error"),
     timeout: count("timeout"), pending: count("pending"), p50, p95, matches,
   };

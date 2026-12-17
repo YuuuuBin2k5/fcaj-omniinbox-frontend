@@ -29,7 +29,7 @@ export function writeNew(dir, file, data) {
 }
 
 function directory(id, create) {
-  ensure(typeof id === "string" && /^R[0-9]{2,8}$/.test(id), "RUN_ID");
+  ensure(typeof id === "string" && /^R\d{2,8}$/.test(id), "RUN_ID");
   const root = ".acceptance";
   if (create) mkdirSync(root, { recursive: true });
   ensure(lstatSync(root).isDirectory(), "INPUT_FILE");

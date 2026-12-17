@@ -65,7 +65,7 @@ test("Mobile giữ token khi tải lỗi, chỉ báo trống sau trang cuối", 
     ? { status: 503, json: { error: "temporary" } }
     : { json: { conversations: [], nextToken: null } });
   await page.setViewportSize({ width: 375, height: 812 });
-  await expect(page.getByText("Vẫn còn trang để kiểm tra.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Vẫn còn trang để kiểm tra." })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect(page.getByText(empty)).toHaveCount(0);
   await next.click();
