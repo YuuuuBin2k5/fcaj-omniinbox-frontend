@@ -5,6 +5,9 @@ export default defineConfig({
   testDir: ".",
   testMatch: "flows.spec.js",
   projects: [{ name: "offline" }],
+  reporter: process.env.OMNI_REPORT_RUN
+    ? [["list"], ["../scripts/acceptance/recorder.mjs"]]
+    : undefined,
   workers: 1,
   retries: 0,
   forbidOnly: true,
