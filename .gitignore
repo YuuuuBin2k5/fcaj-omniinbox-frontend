@@ -5,6 +5,7 @@ test-results/
 playwright-report/
 blob-report/
 .vite/
+/.acceptance/
 .env
 .env.local
 .env.*.local

@@ -10,6 +10,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs",
+    "acceptance": "node scripts/acceptance/cli.mjs",
     "test:e2e": "playwright test",
     "test:e2e:aws": "playwright test --config=e2e-aws/live.config.js",
     "test:e2e:aws:local": "node --test e2e-aws/guards.test.mjs && playwright test --config=e2e-aws/local.config.js"

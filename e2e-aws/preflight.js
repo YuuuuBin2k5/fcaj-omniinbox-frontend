@@ -55,4 +55,10 @@ export default function preflight(config) {
     config.projects.every(p => p.retries === 0 && p.repeatEach === 1 && p.use.trace === "off"
       && p.use.video === "off" && p.use.screenshot === "off"), "UNSAFE_OPTIONS");
   settings();
+  // Kiểm tra hồ sơ tùy chọn trước khi tạo phiên thật. Không thay các điều kiện an toàn ở trên.
+  if (process.env.OMNI_REPORT_RUN) {
+    return import("../scripts/acceptance/store.mjs").then(({ recording }) => {
+      recording(process.env.OMNI_REPORT_RUN, "http", process.env.OMNI_MANIFEST);
+    }).catch(() => { throw new Error("OMNI_REPORT_SETUP"); });
+  }
 }

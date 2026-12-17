@@ -1,18 +1,26 @@
 import { readFile } from "node:fs/promises";
 import { BRAVO, button, expect, test } from "./fixtures.js";
+import { parseCsv } from "../scripts/acceptance/metrics.mjs";
+import { load, writeNew } from "../scripts/acceptance/store.mjs";
 
 async function openMetrics(page) {
   await button(page, "Công cụ QA và độ trễ").click();
   await expect(page.getByText("Hiệu năng · local-e2e")).toBeVisible();
 }
 
-async function download(page) {
+async function download(page, role) {
   const event = page.waitForEvent("download");
   await button(page, "Tải CSV").click();
   const file = await event;
   expect(file.suggestedFilename()).toMatch(/^omniinbox-local-e2e-\d+\.csv$/);
   const csv = await readFile(await file.path(), "utf8");
   expect(csv).not.toMatch(/private|CONV#|MSG#|nextToken|mock-|qa\.bravo/i);
+  if (role && process.env.OMNI_REPORT_RUN) {
+    const { dir, plan } = load(process.env.OMNI_REPORT_RUN);
+    expect(plan.mode).toBe("local-e2e");
+    parseCsv(csv, plan.mode);
+    writeNew(dir, role + ".csv", csv);
+  }
   const [header, ...lines] = csv.split("\r\n");
   const keys = header.split(",");
   return lines.map(line => {
@@ -51,13 +59,13 @@ test("5.4.4 • hai tab, 20 lần gửi REST và 20 NEW_MESSAGE, CSV khớp near
   const row = page.getByRole("row").filter({ hasText: "NEW_MESSAGE webchat" });
   await expect(row.getByRole("cell").first()).toHaveText("20");
   await button(page, "Dừng đo").click();
-  const events = (await download(page)).filter(item => item.kind === "WS");
+  const events = (await download(page, "receiver")).filter(item => item.kind === "WS");
   checkPercentiles(events);
   expect(new Set(events.map(item => item.messageAlias)).size).toBe(20);
   expect(new Set(events.map(item => item.conversationAlias))).toEqual(new Set(["C1"]));
   await sender.evaluate(() => { location.hash = "#inbox"; });
   await openMetrics(sender);
-  const requests = (await download(sender)).filter(item => item.operation === "POST /simulator/webhook/webchat");
+  const requests = (await download(sender, "sender")).filter(item => item.operation === "POST /simulator/webhook/webchat");
   checkPercentiles(requests);
   expect(requests.every(item => item.kind === "REST" && item.status === "200")).toBe(true);
   const timestamps = rows => rows.map(item => Number(item.clientSentAtMs)).sort((a, b) => a - b);

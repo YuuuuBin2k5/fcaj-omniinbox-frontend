@@ -25,6 +25,12 @@ Thao tác ghi sẽ tác động tới dữ liệu AWS thật. Dừng bằng Ctrl
 Xem [quy trình đo REST và Simulator → Portal](./PERFORMANCE.md) để tạo phiên,
 đối chiếu hai tab và xuất CSV đã thay ID bằng bí danh.
 
+## Chuẩn bị nghiệm thu và báo cáo MF-01 đến MF-11
+
+Xem [hướng dẫn chạy local](./scripts/acceptance/README.md) để khởi tạo hồ sơ bằng
+`npm run acceptance -- init R01 local-e2e`, thu 17 kết quả Playwright và hai CSV,
+rồi xuất Markdown cho mục 5.4.1 và 5.4.4. Công cụ chạy bằng Node.js, độc lập với ứng dụng web.
+
 ## Công nghệ sử dụng
 
 - **React 19** + **Vite 6** + **Tailwind CSS v4** (`@tailwindcss/vite`)
