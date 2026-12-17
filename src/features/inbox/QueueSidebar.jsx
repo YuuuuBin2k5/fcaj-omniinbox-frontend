@@ -44,6 +44,38 @@ const REALTIME_META = {
   },
 };
 
+function LoadMore({ onLoadMore }) {
+  const [state, setState] = useState("idle");
+
+  async function load() {
+    setState("loading");
+    try {
+      await onLoadMore();
+      setState("idle");
+    } catch {
+      setState("error");
+    }
+  }
+
+  return (
+    <>
+      {state === "error" && (
+        <p role="alert" className="px-4 py-2 text-center text-xs text-[var(--text-secondary)]">
+          Không tải được trang tiếp theo. Hãy thử lại.
+        </p>
+      )}
+      <button
+        type="button"
+        className="w-full border-t border-[var(--border-subtle)] p-2.5 text-xs font-semibold text-[var(--accent-text)] hover:bg-[var(--bg-surface-hover)] disabled:opacity-55"
+        onClick={load}
+        disabled={state === "loading"}
+      >
+        {state === "loading" ? "Đang tải thêm hội thoại…" : "Tải thêm hội thoại cũ hơn"}
+      </button>
+    </>
+  );
+}
+
 export default function QueueSidebar({
   allConversations,
   visibleList,
@@ -412,23 +444,17 @@ export default function QueueSidebar({
         ) : visibleList.length === 0 ? !listError && (
           <div className="p-6 text-center text-xs text-[var(--text-secondary)]">
             {nextToken ? (
-              <div className="space-y-3">
-                <p>
-                  Chưa thấy ca phù hợp trong {allConversations.length} hội thoại
-                  đã tải.
-                </p>
-                <button
-                  type="button"
-                  onClick={onLoadMore}
-                  className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
-                >
-                  Tải thêm hội thoại cũ hơn
-                </button>
-              </div>
+              <p role="status">
+                {allConversations.length
+                  ? `Chưa thấy ca phù hợp trong ${allConversations.length} hội thoại đã tải.`
+                  : "Vẫn còn trang để kiểm tra."}
+              </p>
             ) : (
               <div className="space-y-2.5">
                 <p className="font-semibold text-[var(--text-primary)]">
-                  Không có hội thoại phù hợp
+                  {allConversations.length || hasAnyActiveFilter
+                    ? "Không có hội thoại phù hợp"
+                    : "Chưa có hội thoại nào."}
                 </p>
                 {trimmedSearch && (
                   <p className="text-[var(--text-muted)]">
@@ -475,14 +501,8 @@ export default function QueueSidebar({
           </ul>
         )}
 
-        {nextToken && visibleList.length > 0 && (
-          <button
-            type="button"
-            className="w-full border-t border-[var(--border-subtle)] p-2.5 text-xs font-semibold text-[var(--accent-text)] hover:bg-[var(--bg-surface-hover)]"
-            onClick={onLoadMore}
-          >
-            Tải thêm hội thoại cũ hơn
-          </button>
+        {nextToken && !listError && !loading && (
+          <LoadMore onLoadMore={onLoadMore} />
         )}
       </div>
     </div>

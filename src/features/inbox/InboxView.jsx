@@ -39,6 +39,35 @@ import ContextInspector from "./ContextInspector.jsx";
 
 const SIMULATED_CHANNELS = new Set(["shopee", "zalo", "webchat"]);
 
+function inboxPrompt(inbox, visibleCount) {
+  if (visibleCount) {
+    return {
+      title: "Chọn một ca hội thoại để bắt đầu xử lý",
+      description: "Danh sách ưu tiên khách chờ lâu nhất lên đầu để tránh bỏ sót phản hồi trong ca trực.",
+    };
+  }
+  if (inbox.loadingConversations) {
+    return { title: "Đang tải danh sách hội thoại…", description: "" };
+  }
+  if (inbox.nextToken) {
+    return {
+      title: "Chưa thấy hội thoại trên trang này",
+      description: "Chọn “Tải thêm hội thoại cũ hơn” trong danh sách bên trái để xem trang tiếp theo.",
+    };
+  }
+  if (inbox.conversations.length) {
+    return {
+      title: "Không có hội thoại phù hợp",
+      description: "Thử từ khóa khác hoặc xóa bộ lọc để xem lại các hội thoại đã tải.",
+    };
+  }
+  return {
+    title: "Hộp thư đang chờ tin nhắn đầu tiên",
+    description: "Tin nhắn từ Telegram (kênh thật) và ba kênh mô phỏng sẽ xuất hiện theo thời gian thực ở cột bên trái.",
+    empty: true,
+  };
+}
+
 const CONFIGURED_AGENTS = (
   import.meta.env.VITE_AGENT_LIST ||
   "agent.minh@omniinbox.local,agent.lan@omniinbox.local"
@@ -210,6 +239,7 @@ export default function InboxView({
   const conv =
     inbox.conversations.find((c) => c.conversationId === inbox.selectedId) ||
     null;
+  const prompt = inboxPrompt(inbox, list.length);
   const msgs = (conv && inbox.messages[conv.conversationId]) || [];
   const activeHandoverNote = conv
     ? handoverNotes[conv.conversationId] || null
@@ -564,14 +594,10 @@ export default function InboxView({
                     <Inbox className="h-5 w-5 text-[var(--accent-text)]" />
                   </div>
                   <h1 className="mt-4 text-base font-bold tracking-tight text-[var(--text-primary)]">
-                    {inbox.conversations.length === 0
-                      ? "Hộp thư đang chờ tin nhắn đầu tiên"
-                      : "Chọn một ca hội thoại để bắt đầu xử lý"}
+                    {prompt.title}
                   </h1>
                   <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-                    {inbox.conversations.length === 0
-                      ? "Tin nhắn từ Telegram (kênh thật) và ba kênh mô phỏng sẽ xuất hiện theo thời gian thực ở cột bên trái."
-                      : "Danh sách ưu tiên khách chờ lâu nhất lên đầu để tránh bỏ sót phản hồi trong ca trực."}
+                    {prompt.description}
                   </p>
 
                   <div className="mt-5 grid grid-cols-2 gap-2 text-left text-xs">
@@ -606,7 +632,7 @@ export default function InboxView({
                         <ArrowRight className="h-3.5 w-3.5" />
                       </button>
                     ) : (
-                      USE_MOCK && (
+                      USE_MOCK && prompt.empty && (
                         <>
                           <button
                             type="button"
