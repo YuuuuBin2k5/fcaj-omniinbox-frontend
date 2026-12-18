@@ -27,6 +27,20 @@ function historyPage(id, result, forVersion) {
   return { type: "messages", id, list: result.messages || [], nextToken: result.nextToken, forVersion };
 }
 
+// Cảnh báo gửi tin phải theo trạng thái mới nhất từ WebSocket hoặc lịch sử.
+function visibleNotice(notice, selectedId, messages) {
+  if (typeof notice === "string") return notice;
+  if (notice?.conversationId !== selectedId) return "";
+  const message = messages[selectedId]?.find(m => m.messageId === notice.messageId);
+  if (message?.status === "UNKNOWN") {
+    return "Chọn “Tải lại trạng thái” dưới tin nhắn để kiểm tra kết quả. Đừng gửi lại để tránh trùng tin.";
+  }
+  if (message?.status === "SENDING") {
+    return "Tin nhắn đang được gửi. Hãy chờ kết quả để tránh gửi trùng.";
+  }
+  return "";
+}
+
 export function useInbox(active = true) {
   const [listError, setListError] = useState(false);
   const [state, dispatch] = useReducer(reducer, initial);
@@ -413,7 +427,7 @@ export function useInbox(active = true) {
       dispatch({ type: "event", evt: { event: "OUTBOUND_MESSAGE", conversation: r.conversation, message } });
       sendRequests.current.delete(requestKey);
       if (message.status === "UNKNOWN" || message.status === "SENDING") {
-        setNotice("Chưa xác nhận được Telegram đã nhận tin. Bấm Đồng bộ trên tin nhắn để kiểm tra trước khi gửi lại.");
+        setNotice({ conversationId: cid, messageId: message.messageId });
       }
       return { ok: Boolean(r.ok), message, recordedOnServer: true };
     } catch (e) {
@@ -434,7 +448,7 @@ export function useInbox(active = true) {
         if (message && (retryOfMessageId || message.content === content.trim())) {
           sendRequests.current.delete(requestKey);
           dispatch({ type: "event", evt: { event: "OUTBOUND_MESSAGE", message } });
-          setNotice("Tin này đang được xử lý hoặc chưa xác nhận kết quả gửi.");
+          setNotice({ conversationId: cid, messageId: message.messageId });
           return { ok: false, recordedOnServer: true, message };
         }
         setNotice("Xung đột khi gửi (409). Hãy kiểm tra lịch sử trước khi gửi lại.");
@@ -502,7 +516,7 @@ export function useInbox(active = true) {
     statusUpdatingByConv,
     unconfirmedByConv,
     clearUnconfirmed,
-    notice,
+    notice: visibleNotice(notice, selectedId, state.messages),
     clearNotice: () => setNotice(""),
     toast,
     dismissToast,

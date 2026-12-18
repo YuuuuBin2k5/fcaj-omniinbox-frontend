@@ -8,8 +8,24 @@ import {
   RotateCcw,
   ShieldAlert,
 } from "lucide-react";
-import { ChannelIcon } from "../../components/ChannelBadge.jsx";
+import { ChannelIcon, getChannelMeta } from "../../components/ChannelBadge.jsx";
 import { formatAgentShort, splitHighlight } from "../../services/uiFormat.js";
+
+function deliveryLabels(msg, conversationChannel) {
+  const channel = getChannelMeta(msg.channel) ?? getChannelMeta(conversationChannel) ?? getChannelMeta(msg.deliveredVia);
+  if (channel?.simulated || msg.deliveredVia === "simulator") {
+    return {
+      target: channel?.simulated ? `${channel.label} (mô phỏng)` : "kênh mô phỏng",
+      sending: "Đang gửi tới kênh mô phỏng…",
+      sent: "Đã ghi mô phỏng",
+    };
+  }
+  if (channel) {
+    const target = channel.label;
+    return { target, sending: `Đang gửi tới ${target}…`, sent: `${target} đã nhận` };
+  }
+  return { target: "kênh này", sending: "Đang gửi…", sent: "Đã gửi" };
+}
 
 function senderInitials(name) {
   const parts = String(name || "?")
@@ -43,6 +59,7 @@ function HighlightBody({ content, query, outbound }) {
 
 export default function MessageBubble({
   msg,
+  conversationChannel,
   isGroupStart = true,
   isGroupEnd = true,
   highlightQuery = "",
@@ -57,9 +74,7 @@ export default function MessageBubble({
   const unknown = out && msg.status === "UNKNOWN";
   const sending = out && msg.status === "SENDING";
   const sent = out && msg.status === "SENT";
-  const isSimulated =
-    msg.deliveredVia === "simulator" ||
-    ["shopee", "zalo", "webchat"].includes(msg.channel);
+  const labels = out && deliveryLabels(msg, conversationChannel);
   const rawAgent = msg.agentId || msg.senderName || "";
   const timeText = msg.createdAt
     ? new Date(msg.createdAt).toLocaleTimeString("vi-VN", {
@@ -197,7 +212,7 @@ export default function MessageBubble({
             className="h-3 w-3 shrink-0 text-[var(--status-ok-text)]"
             aria-hidden="true"
           />
-          <span>{isSimulated ? "Đã ghi mô phỏng" : "Telegram đã nhận"}</span>
+          <span>{labels.sent}</span>
           {!isGroupStart && timeText && (
             <span className="font-mono tabular-nums">· {timeText}</span>
           )}
@@ -207,9 +222,7 @@ export default function MessageBubble({
       {out && sending && (
         <div className="mt-1 flex items-center gap-1.5 pr-1 text-[11px] font-medium text-[var(--text-muted)]">
           <Loader2 className="h-3 w-3 shrink-0 animate-spin" aria-hidden="true" />
-          <span>
-            Đang gửi tới {isSimulated ? "kênh mô phỏng" : "Telegram"}…
-          </span>
+          <span>{labels.sending}</span>
         </div>
       )}
 
@@ -252,8 +265,8 @@ export default function MessageBubble({
               aria-hidden="true"
             />
             <span className="leading-snug">
-              Chưa xác nhận được từ Telegram · Khóa tự gửi lặp để tránh gửi
-              trùng.
+              Chưa xác nhận được kết quả gửi qua {labels.target}.
+              Hệ thống không tự gửi lại.
             </span>
           </div>
           {onSyncStatus && (
