@@ -1,5 +1,5 @@
 import { test, expect, button, bubble, editor, gate, histories, open,
-  patches, ready, refresh, replies, row, see, view, visibility } from "./fixtures.js";
+  patches, ready, refresh, replies, row, see, unreadBadge, view, visibility } from "./fixtures.js";
 import { delivered, inbound, persisted, send, startReply, telegram } from "./messaging.js";
 
 test("MF-01 Telegram vào Portal", async ({ team }) => {
@@ -167,8 +167,24 @@ test("MF-08 trạng thái, hoàn tác, dấu đọc và phiên bản", async ({ 
   expect(patches(a)).toHaveLength(6);
 });
 
+// Diễn tập với một hội thoại khác có cùng số tin chưa đọc như kết quả cần kiểm tra.
+async function seedMatchingUnread({ offline, a, t }, count) {
+  if (!offline) return;
+  const customerName = "QA unread peer";
+  for (let i = 0; i < count; i++) {
+    const response = await offline.respond(a.page, "POST", "/simulator/webhook/webchat", {
+      customerId: "qa-unread-peer", customerName,
+      externalMessageId: "peer-" + i, text: "Tin đối chứng " + i,
+    });
+    expect(response.status).toBe(200);
+  }
+  await expect(unreadBadge(a.page, customerName, count)).toBeVisible();
+  await expect(unreadBadge(a.page, t.name, count)).toHaveCount(0);
+}
+
 test("MF-08 PATCH cũ trả 409, không phát lại", async ({ team }) => {
   const { a, t, scope } = team;
+  await seedMatchingUnread(team, 2);
   await inbound(team);
   const [first] = await open(a, t);
   a.patch = { id: t.id, version: 1, change: { unreadCount: 0 }, lastMessageAt: first.createdAt };
@@ -182,7 +198,7 @@ test("MF-08 PATCH cũ trả 409, không phát lại", async ({ team }) => {
   await expect.poll(() => patches(a)[0]?.result?.conversation?.version).toBe(2);
   expect(patches(a)[0]).toMatchObject({ status: 409, body: { expectedVersion: 1 },
     result: { error: expect.any(String), conversation: { unreadCount: 2 } } });
-  await expect(a.page.getByLabel("2 tin chưa đọc")).toBeVisible();
+  await expect(unreadBadge(a.page, t.name, 2)).toBeVisible();
   await refresh(a);
   expect(row(a, t).unreadCount).toBe(2);
   expect(patches(a)).toHaveLength(1);
@@ -234,6 +250,7 @@ test("MF-09 phân trang 51 tin, tab ẩn và chủ ca", async ({ team }) => {
 
 test("MF-10 WS trước REST, một bong bóng và giữ nháp mới", async ({ team }) => {
   const { a, t, scope } = team;
+  await seedMatchingUnread(team, 1);
   await inbound(team);
   await open(a, t);
   await visibility(a, "hidden");
@@ -258,7 +275,7 @@ test("MF-10 WS trước REST, một bong bóng và giữ nháp mới", async ({ 
   await expect(button(a.page, "Gửi")).toBeEnabled();
   await expect(editor(a.page)).toHaveValue("Nháp mới");
   await expect(pending).toHaveCount(1);
-  await expect(a.page.getByLabel("1 tin chưa đọc")).toBeVisible();
+  await expect(unreadBadge(a.page, t.name, 1)).toBeVisible();
   expect(patches(a)).toHaveLength(0);
   expect(replies(a)).toHaveLength(1);
   await refresh(a);
