@@ -6,6 +6,10 @@ import { observe } from "./probe.js";
 
 export { expect };
 export const button = (p, name) => p.getByRole("button", { name, exact: true });
+const conversationButton = (page, label) =>
+  page.getByRole("button").filter({ has: page.getByText(label, { exact: true }) });
+export const unreadBadge = (page, label, count) =>
+  conversationButton(page, label).getByLabel(`${count} tin chưa đọc`, { exact: true });
 export const editor = p => p.getByRole("textbox", { name: "Nội dung trả lời khách hàng" });
 export const bubble = (p, text) => p.locator(".whitespace-pre-wrap").and(p.getByText(text, { exact: true }));
 export const frames = actor => actor.page.evaluate(() => window.omniProbe.frames);
@@ -64,9 +68,8 @@ export async function refresh(actor) {
 
 export async function open(actor, t, label = t.name) {
   const { page } = actor;
-  const rows = page.getByRole("button").filter({ has: page.getByText(label, { exact: true }) });
   const n = histories(actor, t).length;
-  await rows.click();
+  await conversationButton(page, label).click();
   await expect(editor(page)).toBeVisible();
   await expect.poll(() => histories(actor, t).length).toBeGreaterThan(n);
   return histories(actor, t).at(-1).messages;
