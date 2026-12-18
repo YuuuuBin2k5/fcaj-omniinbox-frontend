@@ -88,6 +88,27 @@ async function simulate(page, channel, customer, externalId, duplicate = false) 
   await expect(page.locator("#sim-external-id")).not.toHaveValue(externalId);
 }
 
+test("MF-03 Portal giữ thứ tự theo giờ máy chủ khi requestId phía gửi bị chậm", async ({ client }) => {
+  const { page } = await client();
+  const sim = await client(BRAVO, "simulator");
+  await simulate(sim.page, "webchat", "qaorder", "order");
+  await openThread(page, "QA qaorder");
+  await expect(bubble(page, "Hỏi order")).toHaveCount(1);
+  // Tạo khóa đi sớm hơn khóa đến, giữ nguyên thời gian tạo do mock backend cấp.
+  await page.evaluate(async () => {
+    const mock = await import("./src/services/mockBackend.js");
+    await mock.handle("POST", "/messages/reply", {
+      conversationId: "CONV#webchat#qaorder", content: "Trả lời order",
+      requestId: `${Date.now() - 60000}-${crypto.randomUUID()}`,
+    });
+  });
+  const timeline = page.locator(".whitespace-pre-wrap").filter({ hasText: "order" });
+  await expect(timeline).toHaveText(["Hỏi order", "Trả lời order"]);
+  await page.reload();
+  await openThread(page, "QA qaorder");
+  await expect(timeline).toHaveText(["Hỏi order", "Trả lời order"]);
+});
+
 for (const channel of Object.keys(channels)) {
   test("MF-03 hai chiều " + channel, async ({ client }) => {
     const portal = await client();
