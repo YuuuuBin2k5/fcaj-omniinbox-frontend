@@ -200,6 +200,37 @@ test("applyEvent cập nhật conversation khi tin nhắn lịch sử chưa mở
   assert.equal(next.messages.C1, undefined);
 });
 
+test("Tin trả lời có requestId từ máy chạy chậm vẫn đứng sau câu hỏi qua WS và REST", () => {
+  const question = { messageId: "MSG#1700000000000#1", createdAt: "2023-11-14T22:13:20.000Z" };
+  const answer = {
+    messageId: "MSG#1699999999287#OUT-1699999999287-test",
+    createdAt: "2023-11-14T22:13:24.194Z",
+    status: "SENT",
+  };
+  const expected = [question, answer];
+  assert.deepEqual(mergeMessage([question], answer), expected);
+  assert.deepEqual(mergeMessageList([], [answer, question]), expected);
+  assert.deepEqual(mergeMessageList([answer], [question, answer]), expected);
+});
+
+test("Cập nhật cùng ID bổ sung createdAt, bỏ qua retriedAt khi xếp lịch sử", () => {
+  const old = { messageId: "MSG#1700000000000#1", status: "SENDING" };
+  const question = { messageId: "MSG#1700000001000#2", createdAt: "2023-11-14T22:13:21Z" };
+  const next = { messageId: "MSG#1700000003000#3", createdAt: "không hợp lệ" };
+  const answer = { ...old, status: "SENT", createdAt: "2023-11-14T22:13:22Z", retriedAt: "2023-11-14T22:14:00Z" };
+  const prior = [old, question, next];
+  assert.deepEqual(mergeMessage(prior, answer), [question, answer, next]);
+  assert.deepEqual(prior, [old, question, next]);
+});
+
+test("Máy gửi chạy nhanh không đẩy phản hồi xuống sau tin khách đến sau", () => {
+  const sent = { messageId: "MSG#1700000010000#OUT-1", createdAt: "2023-11-14T22:13:20Z" };
+  const later = { messageId: "MSG#1700000003000#2", createdAt: "2023-11-14T22:13:23Z" };
+  const sameTime = { ...later, messageId: "MSG#1700000003000#10" };
+  const unknown = { messageId: "legacy" };
+  assert.deepEqual(mergeMessageList([], [unknown, sameTime, later, sent]), [sent, later, sameTime, unknown]);
+});
+
 test("mergeMessage sắp xếp theo epoch ms và thứ tự số thay vì #10 đứng trước #2", () => {
   const m10 = { conversationId: "C1", messageId: "MSG#1732200001000#10", content: "Tin 10" };
   const m2 = { conversationId: "C1", messageId: "MSG#1732200001000#2", content: "Tin 2" };

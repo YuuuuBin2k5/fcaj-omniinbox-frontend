@@ -6,16 +6,33 @@ export function sortConversations(list) {
   return [...list].sort((a, b) => (b.lastMessageAt || "").localeCompare(a.lastMessageAt || ""));
 }
 
-// So sánh messageId theo epoch ms trước, sau đó localeCompare numeric để #2 luôn đứng trước #10.
+function idTimestamp(id) {
+  return Number(/^MSG#(\d+)#/.exec(id)?.[1]);
+}
+
+// Khi trùng thời điểm, so sánh phần số để #2 đứng trước #10.
 export function compareMessageIds(a, b) {
   const idA = String(a || "");
   const idB = String(b || "");
-  const epochA = Number((idA.match(/^MSG#(\d+)#/) || [])[1]);
-  const epochB = Number((idB.match(/^MSG#(\d+)#/) || [])[1]);
+  const epochA = idTimestamp(idA);
+  const epochB = idTimestamp(idB);
   if (Number.isFinite(epochA) && Number.isFinite(epochB) && epochA !== epochB) {
     return epochA - epochB;
   }
   return idA.localeCompare(idB, "en", { numeric: true });
+}
+
+// Khóa OUTBOUND lấy giờ từ requestId của trình duyệt, có thể lệch giờ Lambda.
+// Tin cũ thiếu createdAt dùng mốc trong khóa. Retry giữ vị trí của tin gốc.
+function messageTime(message) {
+  const time = Date.parse(message.createdAt);
+  if (Number.isFinite(time)) return time;
+  const fallback = idTimestamp(message.messageId);
+  return Number.isFinite(fallback) ? fallback : Number.POSITIVE_INFINITY;
+}
+
+function compareMessages(a, b) {
+  return messageTime(a) - messageTime(b) || compareMessageIds(a.messageId, b.messageId);
 }
 
 export function upsertConversation(list, conv) {
@@ -76,9 +93,9 @@ export function mergeMessage(list, msg) {
     }
     const next = [...list];
     next[idx] = { ...prev, ...msg };
-    return next;
+    return next[idx].createdAt === prev.createdAt ? next : next.sort(compareMessages);
   }
-  return [...list, msg].sort((a, b) => compareMessageIds(a.messageId, b.messageId));
+  return [...list, msg].sort(compareMessages);
 }
 
 // Hợp nhất mảng tin REST với các tin hiện có (bao gồm tin WS mới đến trong lúc REST đang bay)
