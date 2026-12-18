@@ -203,6 +203,7 @@ export default function ChatTimeline({
                   )}
                   <MessageBubble
                     msg={item.msg}
+                    conversationChannel={conv?.channel}
                     isGroupStart={item.isGroupStart}
                     isGroupEnd={item.isGroupEnd}
                     highlightQuery={searchQuery}

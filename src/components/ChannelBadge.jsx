@@ -109,16 +109,20 @@ const CHANNEL_META = {
   },
 };
 
+export function getChannelMeta(channel) {
+  const key = String(channel || "").toLowerCase();
+  return Object.hasOwn(CHANNEL_META, key) ? CHANNEL_META[key] : null;
+}
+
 export function ChannelBadge({ channel, compact = false }) {
-  const ch = String(channel || "webchat").toLowerCase();
-  const meta = CHANNEL_META[ch] || CHANNEL_META.webchat;
+  const meta = getChannelMeta(channel) || CHANNEL_META.webchat;
 
   return (
     <span
       title={meta.simulated ? `${meta.label} — Kênh mô phỏng kiểm thử` : `${meta.label} — Kênh thật hai chiều`}
       className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[11px] font-medium leading-tight ${meta.cls}`}
     >
-      <ChannelIcon channel={ch} className="h-3 w-3 shrink-0" />
+      <ChannelIcon channel={channel} className="h-3 w-3 shrink-0" />
       <span>{compact ? meta.shortKind : `${meta.label} · ${meta.shortKind}`}</span>
     </span>
   );
