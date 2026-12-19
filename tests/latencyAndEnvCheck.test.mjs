@@ -5,7 +5,16 @@ import { copyFileSync, mkdtempSync, rmSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LatencyTracker } from "../src/services/latencyTracker.js";
-import { validateProductionEnv } from "../scripts/check-env.mjs";
+import { parseEnvFile, validateProductionEnv } from "../scripts/check-env.mjs";
+
+test("Cấu hình mẫu giữ mock local và dùng route Simulator có Cognito khi chuyển sang Sydney", () => {
+  const env = parseEnvFile(new URL("../.env.example", import.meta.url));
+  assert.equal(env.VITE_USE_MOCK, "true");
+  assert.equal(env.VITE_SIMULATOR_WEBHOOK_AUTH, "true");
+  assert.equal(env.VITE_AUTH_HEADER_PREFIX, "");
+  assert.equal(env.VITE_ENABLE_AI, "false");
+  assert.equal(env.VITE_ENABLE_FAULT_UI, "false");
+});
 
 test("LatencyTracker khử trùng theo messageId, tính đúng p50/p95 theo kênh và CSV", (t) => {
   t.mock.method(Date, "now", () => 500);
