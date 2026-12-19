@@ -286,21 +286,45 @@ test("MF-10 WS trước REST, một bong bóng và giữ nháp mới", async ({ 
   await expect(pending).toHaveCount(1);
 });
 
+async function checkPendingWebChat(page, messages, text, status) {
+  const outbound = messages.filter(m => m.direction === "OUTBOUND" && m.content === text);
+  expect(outbound).toHaveLength(1);
+  const [message] = outbound;
+  expect(message.channel).toBe("webchat");
+  expect(message.status).toBe(status);
+  expect(message.messageId).toBeTruthy();
+  await expect(bubble(page, text)).toHaveCount(1);
+  await expect(button(page, "Thử lại tin này")).toHaveCount(0);
+  await expect(page.getByText("WebChat · Mô phỏng", { exact: true }).first()).toBeVisible();
+
+  // Nhãn hội thoại vẫn đúng trên #14 dù cảnh báo UNKNOWN ghi nhầm Telegram.
+  const reload = button(page, "Tải lại trạng thái");
+  if (status === "UNKNOWN") {
+    const warning = page.getByRole("status").filter({ has: reload });
+    await expect(warning).toBeVisible();
+    await expect(warning).toContainText("WebChat (mô phỏng)");
+    await expect(warning).not.toContainText("Telegram");
+  } else {
+    await expect(page.getByText("Đang gửi tới kênh mô phỏng…", { exact: true })).toBeVisible();
+    await expect(reload).toHaveCount(0);
+  }
+  return message.messageId;
+}
+
 for (const status of ["SENDING", "UNKNOWN"]) {
   test("MF-11 " + status + " chỉ đồng bộ, không gửi lại", async ({ team }) => {
     const { a, t } = team;
     await visibility(a, "hidden");
     const messages = await open(a, t);
     const text = "qa-reply-" + t.customer;
-    const message = messages.find(m => m.status === status && m.content === text);
-    expect(message?.direction).toBe("OUTBOUND");
-    await expect(bubble(a.page, text)).toHaveCount(1);
-    await expect(button(a.page, "Thử lại tin này")).toHaveCount(0);
+    const id = await checkPendingWebChat(a.page, messages, text, status);
     const count = histories(a, t).length;
     if (status === "UNKNOWN") await button(a.page, "Tải lại trạng thái").click();
-    else await persisted(a, t, [message.messageId]);
+    else await persisted(a, t, [id]);
     await expect.poll(() => histories(a, t).length).toBeGreaterThan(count);
-    await expect(bubble(a.page, text)).toHaveCount(1);
+    const latest = histories(a, t).at(-1);
+    expect(latest.status).toBe(200);
+    expect(await checkPendingWebChat(a.page, latest.messages, text, status)).toBe(id);
     expect(replies(a)).toHaveLength(0);
   });
 }

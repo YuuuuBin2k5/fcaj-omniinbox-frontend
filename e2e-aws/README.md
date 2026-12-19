@@ -46,7 +46,13 @@ Khi các điều kiện trên đã đáp ứng, lệnh chạy là `npm run test:
 | MF-08 | Đọc, chưa đọc, phân công, hoàn tất, hoàn tác, PATCH cũ 409 và lần ghi legacy đầu tiên. | `OMNI_LEGACY` cho bài legacy. Kiểm tra version sai kiểu và giới hạn số nguyên bằng bộ mock. |
 | MF-09 | 51 tin, phân trang, người khác mở ca, tab chủ ca ẩn và khi hiện lại. | `OMNI_CUSTOMER`. Sự kiện đảo thứ tự và cùng version được kiểm soát trong bộ mock. |
 | MF-10 | Giữ phản hồi POST để WS đến trước, kiểm tra một bong bóng, nút gửi, nháp tiếp theo, unread và lịch sử. | GAP C cần bằng chứng backend cho thấy inbound ghi sau khi Outbound đọc và trước khi ghi xong. Thứ tự ở trình duyệt chưa chứng minh được điều này. |
-| MF-11 | Với SENDING hoặc UNKNOWN chỉ đồng bộ lịch sử. Ca riêng kiểm tra đổi chủ khi POST đang chờ, 409 và giữ nháp. | `OMNI_SENDING` và `OMNI_UNKNOWN` cho hai bài đọc trạng thái. Ca đổi chủ tự tạo dữ liệu qua Simulator. |
+| MF-11 | Với SENDING và UNKNOWN, kiểm tra WebChat trước và sau khi đồng bộ, cùng mã tin, một bong bóng, không có nút thử lại và 0 POST reply. Ca riêng kiểm tra đổi chủ khi POST đang chờ, 409 và giữ nháp. | `OMNI_SENDING` và `OMNI_UNKNOWN` cho hai bài đọc trạng thái. Ca đổi chủ tự tạo dữ liệu qua Simulator. |
+
+### MF-11 chỉ đọc hai ca WebChat có sẵn
+
+Trong đợt thử AWS đã duyệt, dùng manifest đúng bản đang phục vụ, đặt `OMNI_AWS_CASE` thành `MF-11` và cung cấp cả `OMNI_SENDING` lẫn `OMNI_UNKNOWN`. Chạy `npm run test:e2e:aws -- --grep "MF-11 (SENDING|UNKNOWN)"` để loại ca đổi chủ. Hai ca này dùng lịch sử có sẵn, không cần bật Simulator. Chỉ ghi nhận đủ hai ca khi cả hai đều đạt và không có bài bị bỏ qua.
+
+Giữ nguyên trạng thái hai tin QA trong lúc thử. SENDING hiển thị đang gửi tới kênh mô phỏng. Từ frontend #15, cảnh báo UNKNOWN phải ghi “WebChat (mô phỏng)” và không nhắc Telegram. Bản #14 sẽ không qua tiêu chí mới này.
 
 ### Telegram
 
