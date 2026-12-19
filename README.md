@@ -13,7 +13,7 @@ Giữ `VITE_USE_MOCK=true` trong `.env.local` để `npm run dev` dùng mock.
 Để thử AWS, điền URL REST CloudFront kết thúc bằng `/prod`, URL WebSocket và hai ID Cognito theo `.env.example`.
 Chạy `npm run dev:aws` và mở http://127.0.0.1:5174/#login.
 
-Riêng `dev:aws` đặt `VITE_SIMULATOR_WEBHOOK_AUTH=true`. Simulator gửi ID token Cognito
+`dev:aws` luôn đặt `VITE_SIMULATOR_WEBHOOK_AUTH=true`. Simulator gửi ID token Cognito
 đến `POST /prod/simulator/webhook/{channel}`. Chờ backend bật `ALLOW_SIMULATOR=true` trước khi thử gửi tin.
 
 Chế độ này tạm tắt mock trong tiến trình Vite. Trình duyệt gọi `/prod/*` cùng origin,
@@ -67,22 +67,34 @@ Sao chép `.env.example` thành `.env.local` (khi dev cloud) hoặc `.env.produc
 | `VITE_WS_URL` | WebSocket URL (`wss://.../prod`) | Duy |
 | `VITE_COGNITO_USER_POOL_ID` | Cognito User Pool ID (`ap-southeast-2_...`) | Vi |
 | `VITE_COGNITO_CLIENT_ID` | Cognito App Client ID (`Public client`) | Vi |
-| `VITE_AUTH_HEADER_PREFIX` | Để trống (gửi ID token thẳng) hoặc `Bearer` | Vi / Hoài Nam |
-| `VITE_SIMULATOR_WEBHOOK_AUTH` | `"false"` mặc định theo baseline v3 (public webhook qua CloudFront); chỉ bật `"true"` khi dùng route mở rộng `/simulator/webhook/{channel}` có Cognito | Hoài Nam / Nhật Anh |
+| `VITE_AUTH_HEADER_PREFIX` | Sydney dùng ID token trực tiếp. Giữ dòng `VITE_AUTH_HEADER_PREFIX=` trống. | Vĩ / Hoài Nam |
+| `VITE_SIMULATOR_WEBHOOK_AUTH` | Sydney dùng `true` cho route `/simulator/webhook/{channel}` có Cognito. Mock bỏ qua cờ này. | Hoài Nam / Nhật Anh |
 | `VITE_ENABLE_AI` | `"false"` mặc định; chỉ bật `"true"` nếu Go AI ở Ngày 9 | Duy |
 | `VITE_ENABLE_FAULT_UI` | `"false"` mặc định; chỉ bật tạm khi test DLQ | Trung Nam |
-| `VITE_AGENT_LIST` | Danh sách 2 tài khoản demo khớp JWT (`agent.minh@omniinbox.local,agent.lan@omniinbox.local`, UUID-safe `resolveAgentId`) | Vi / Cả nhóm |
+| `VITE_AGENT_LIST` | Tùy chọn cho danh sách phân công. Bỏ biến này khi tái tạo bản #15 dùng danh sách mặc định. | Vĩ / Cả nhóm |
 
 ## Build Production & Bàn giao CloudFront
 
-`package.json` gắn sẵn cổng kiểm tra `prebuild` (`scripts/check-env.mjs`) để **chặn tuyệt đối** việc build nhầm `VITE_USE_MOCK=true`, còn placeholder, trỏ thẳng URL `execute-api` thay vì CloudFront `/prod`, hoặc rò rỉ secret vào biến `VITE_*`:
+Bản Sydney #15 dùng mã nguồn `ccd188e`. PR #16 chỉ cập nhật bộ kiểm thử AWS. Để tái tạo bản phát hành, dùng cây mã nguồn sạch và đối chiếu chín biến công khai trong manifest. Giữ `.env.local` cho mock. Trong `.env.production.local`, điền bốn URL/ID được bàn giao và kiểm tra các dòng sau.
+
+```dotenv
+VITE_USE_MOCK=false
+VITE_SIMULATOR_WEBHOOK_AUTH=true
+VITE_AUTH_HEADER_PREFIX=
+VITE_ENABLE_AI=false
+VITE_ENABLE_FAULT_UI=false
+```
+
+`npm run build` chạy `scripts/check-env.mjs` trước Vite. Script kiểm tra mock, các trường bắt buộc, CloudFront HTTPS với đường dẫn `/prod`, tiền tố `wss://` và một số tên biến nhạy cảm. Chỉ đưa cấu hình công khai vào `VITE_*`. Kiểm tra cả biến môi trường của terminal vì chúng có thể ghi đè tệp.
+
+Khi thấy cảnh báo Simulator, xác nhận API Gateway có route riêng với Cognito. Giữ `REQUIRE_SIMULATOR_AUTH=true` và `ALLOW_SIMULATOR=false` ngoài đợt thử đã duyệt. Build frontend không thay đổi hai cờ của Ingest.
 
 ```bash
 # Đã điền giá trị AWS thật và VITE_USE_MOCK=false trong .env.production.local
 npm.cmd run build
 ```
 
-Sau khi build thành công, nén thư mục `dist/` bàn giao cho **Duy (Member 4)** tải lên **Amazon S3 (private) + CloudFront (OAC; KHÔNG cấu hình global custom error 403/404 -> `/index.html` vì distribution phục vụ chung REST API/webhook, frontend điều hướng bằng hash `#inbox`/`#simulator`)**.
+Nén nội dung `dist/` để `index.html` ở gốc ZIP. Đối chiếu SHA-256 từng tệp với manifest phát hành và lưu riêng gói khôi phục. Bàn giao cho Duy triển khai qua S3 riêng tư và CloudFront OAC. Giữ asset cũ, tải asset mới trước và HTML cuối cùng. Tránh chuyển hướng toàn bộ lỗi 403/404 sang `index.html` vì distribution còn phục vụ REST API và webhook. Frontend dùng hash `#inbox` và `#simulator`.
 
 ## Fixtures & Hợp đồng dùng chung
 
